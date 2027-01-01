@@ -4,6 +4,7 @@ members = [
     "crates/lilstudio-audio",
     "crates/lilstudio-infer",
     "crates/lilstudio-normalizer",
+    "crates/lilstudio-pipeline",
     "crates/lilstudio-stress",
     "crates/lilstudio-text",
     "crates/speech-core",

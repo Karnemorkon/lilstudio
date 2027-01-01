@@ -1,0 +1,21 @@
+[package]
+name = "lilstudio-pipeline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "End-to-end LilStudio TTS pipeline: normalizer -> stress -> liltts frontend -> ONNX -> WAV"
+
+[dependencies]
+anyhow.workspace = true
+fancy-regex.workspace = true
+lilstudio-audio = { path = "../lilstudio-audio" }
+lilstudio-infer = { path = "../lilstudio-infer" }
+lilstudio-normalizer = { path = "../lilstudio-normalizer" }
+lilstudio-stress = { path = "../lilstudio-stress" }
+lilstudio-text = { path = "../lilstudio-text" }
+tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
