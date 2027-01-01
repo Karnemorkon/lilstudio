@@ -1,0 +1,16 @@
+services:
+  lilstudio:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    ports:
+      - "8010:8010"
+    volumes:
+      - ./models:/data/models:ro
+      - ./config:/data/config
+    environment:
+      LILSTUDIO_HTTP_ADDR: 0.0.0.0:8010
+      LILSTUDIO_MODELS_DIR: /data/models
+      LILSTUDIO_STRESS_USER: /data/config/stress_user.txt
+      LILSTUDIO_THREADS: 4
+    restart: unless-stopped

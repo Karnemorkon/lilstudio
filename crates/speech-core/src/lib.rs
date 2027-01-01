@@ -1,6 +1,5 @@
-//! Бізнес-логіка Promin TTS: кастомні голоси, проєкти, черга генерації.
+//! Бізнес-логіка проєктів та черги генерації (Rust-only).
 
-pub mod custom_voices;
 pub mod jobs;
 pub mod model;
 pub mod projects;
