@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="status-strip">
+  <span>Модель: <b>{{ tts_dir }}</b></span>
+  <span>Голосів: <b>{{ voices.len() }}</b></span>
+  <span>Частота: <b>{{ sample_rate }} Гц</b></span>
+  <span class="pill {% if normalizer %}ok{% else %}warn{% endif %}">вербалізатор {% if normalizer %}ON{% else %}OFF{% endif %}</span>
+  <span class="pill {% if stressor %}ok{% else %}warn{% endif %}">наголос {% if stressor %}ON{% else %}OFF{% endif %}</span>
+  <span class="pill {% if trie %}ok{% else %}warn{% endif %}">словник {% if trie %}ON{% else %}OFF{% endif %}</span>
+</section>
+
+<div class="grid" id="synth">
+  <section class="card">
+    <h2>Синтез мовлення</h2>
+    <form id="synth-form"
+          hx-post="/ui/synthesize"
+          hx-target="#result"
+          hx-indicator="#busy"
+          hx-swap="innerHTML">
+      <label for="input">Текст <small>(підтримується <code>[speed=0.8]...[/speed]</code>, <code>ка+ва</code>)</small></label>
+      <textarea id="input" name="input" rows="7" maxlength="{{ max_chars }}" required
+                placeholder="Привіт! Сьогодні 12.05.2026, вартість 21 гривня. Замок на горі і замок на дверях.">Привіт! Сьогодні 12.05.2026, вартість 21 гривня. Замок на горі і замок на дверях.</textarea>
+
+      <div class="row">
+        <div class="field">
+          <label for="voice">Голос</label>
+          <select id="voice" name="voice">
+            {% for v in voices %}
+            <option value="{{ v }}" {% if v.as_str() == default_voice.as_str() %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="style">Емоція / стиль</label>
+          <select id="style" name="style">
+            <option value="">нейтральна</option>
+            {% for s in styles %}
+            <option value="{{ s.0 }}">{{ s.1 }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="speed">Швидкість: <output id="speed-out">1.00</output>×</label>
+          <input id="speed" name="speed" type="range" min="0.5" max="1.5" step="0.05" value="1.0"
+                 oninput="document.getElementById('speed-out').textContent = Number(this.value).toFixed(2)">
+        </div>
+        <div class="field">
+          <label for="style_strength">Сила стилю: <output id="strength-out">1.00</output></label>
+          <input id="style_strength" name="style_strength" type="range" min="0" max="1" step="0.05" value="1.0"
+                 oninput="document.getElementById('strength-out').textContent = Number(this.value).toFixed(2)">
+        </div>
+      </div>
+
+      <details>
+        <summary>Додатково: тон і діапазон</summary>
+        <div class="row">
+          <div class="field">
+            <label for="pitch_shift">Зсув тону: <output id="pitch-out">0.0</output></label>
+            <input id="pitch_shift" name="pitch_shift" type="range" min="-2" max="2" step="0.1" value="0"
+                   oninput="document.getElementById('pitch-out').textContent = Number(this.value).toFixed(1)">
+          </div>
+          <div class="field">
+            <label for="pitch_range">Діапазон: <output id="range-out">1.00</output></label>
+            <input id="pitch_range" name="pitch_range" type="range" min="0" max="2" step="0.05" value="1.0"
+                   oninput="document.getElementById('range-out').textContent = Number(this.value).toFixed(2)">
+          </div>
+        </div>
+      </details>
+
+      <div class="actions">
+        <button type="submit" class="primary">Синтезувати</button>
+        <span id="busy" class="htmx-indicator">Генерація…</span>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="result">
+    <h2>Результат</h2>
+    <p class="muted">Натисніть «Синтезувати», щоб отримати WAV.</p>
+  </section>
+</div>
+
+<section class="card" id="stress-user">
+  <h2>Користувацький словник наголосів <small>(<code>stress_user.txt</code>)</small></h2>
+  <p class="muted">Один запис на рядок: <code>ка+ва</code> або <code>ка́ва</code>. Записи мають пріоритет над автонаголосом. Зміни зберігаються одразу й застосовуються без перезапуску.</p>
+  {% include "partials/stress_user.html" %}
+</section>
+{% endblock %}

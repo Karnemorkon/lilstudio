@@ -10,6 +10,27 @@ use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+fn form_encode(pairs: &[(&str, &str)]) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::new();
+    for (i, (k, v)) in pairs.iter().enumerate() {
+        if i > 0 { out.push('&'); }
+        for (idx, s) in [k, v].iter().enumerate() {
+            if idx > 0 { out.push('='); }
+            for &b in s.as_bytes() {
+                if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' || b == b'~' {
+                    out.push(b as char);
+                } else {
+                    out.push('%');
+                    out.push(HEX[(b >> 4) as usize] as char);
+                    out.push(HEX[(b & 0xf) as usize] as char);
+                }
+            }
+        }
+    }
+    out
+}
+
 fn free_port() -> u16 {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     l.local_addr().unwrap().port()
@@ -21,11 +42,15 @@ struct HttpResp {
 }
 
 fn http(method: &str, path: &str, body: Option<&str>, port: u16) -> HttpResp {
+    http_ct(method, path, body, "application/json", port)
+}
+
+fn http_ct(method: &str, path: &str, body: Option<&str>, ct: &str, port: u16) -> HttpResp {
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(120))).unwrap();
     let payload = body.unwrap_or("");
     let req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
         payload.len()
     );
     s.write_all(req.as_bytes()).unwrap();
@@ -197,6 +222,52 @@ fn http_mvp_smoke() {
     let secs = (speech.body.len() - 44) as f32 / 48000.0;
     eprintln!("http_smoke wav seconds={secs:.2}, stress_user entries={}", su1["entries"]);
     assert!(secs > 1.0);
+
+    // Web-студія: Askama + htmx (вбудовані ассети, без Node/CDN)
+    let page = http("GET", "/", None, port);
+    assert_eq!(page.status, 200);
+    let html = String::from_utf8_lossy(&page.body);
+    assert!(html.contains("LilStudio"));
+    assert!(html.contains("hx-post=\"/ui/synthesize\""));
+    assert!(html.contains("/static/htmx.min.js"));
+    assert!(html.contains("Синтез мовлення"));
+
+    let htmx = http("GET", "/static/htmx.min.js", None, port);
+    assert_eq!(htmx.status, 200);
+    assert!(String::from_utf8_lossy(&htmx.body).contains("htmx"));
+    let css = http("GET", "/static/studio.css", None, port);
+    assert_eq!(css.status, 200);
+    assert!(String::from_utf8_lossy(&css.body).contains("--accent"));
+
+    let form = form_encode(&[
+        ("input", "Привіт! Замок на горі."),
+        ("voice", "Boyd"),
+        ("style", "happy"),
+        ("style_strength", "0.8"),
+        ("speed", "1.0"),
+        ("pitch_shift", "0"),
+        ("pitch_range", "1.0"),
+    ]);
+    let ui_res = http_ct("POST", "/ui/synthesize", Some(&form), "application/x-www-form-urlencoded", port);
+    assert_eq!(ui_res.status, 200, "{}", String::from_utf8_lossy(&ui_res.body));
+    let ui_html = String::from_utf8_lossy(&ui_res.body);
+    assert!(ui_html.contains("<audio"));
+    let id = ui_html
+        .split("src=\"/ui/audio/")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .expect("audio id in result partial");
+    let ui_wav = http("GET", &format!("/ui/audio/{id}"), None, port);
+    assert_eq!(ui_wav.status, 200);
+    assert_eq!(&ui_wav.body[0..4], b"RIFF");
+    assert_eq!(http("GET", "/ui/audio/does-not-exist", None, port).status, 404);
+
+    let su_form = form_encode(&[("text", "ка+ва\n")]);
+    let ui_su = http_ct("PUT", "/ui/stress-user", Some(&su_form), "application/x-www-form-urlencoded", port);
+    assert_eq!(ui_su.status, 200);
+    let ui_su_html = String::from_utf8_lossy(&ui_su.body);
+    assert!(ui_su_html.contains("Збережено"));
+    assert!(ui_su_html.contains("Записи: <b>1</b>"));
 
     let _ = std::fs::remove_file(&stress_user);
 }

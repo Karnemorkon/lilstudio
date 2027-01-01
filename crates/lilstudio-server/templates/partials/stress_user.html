@@ -1,0 +1,13 @@
+<form id="stress-user-form"
+      hx-put="/ui/stress-user"
+      hx-target="#stress-user-editor"
+      hx-swap="outerHTML">
+  <div id="stress-user-editor" class="stress-editor">
+    <label for="stress-user-text">Записи: <b>{{ su_entries }}</b></label>
+    <textarea id="stress-user-text" name="text" rows="6" spellcheck="false">{{ su_text }}</textarea>
+    <div class="actions">
+      <button type="submit">Зберегти наголоси</button>
+      {% if !su_status.is_empty() %}<span class="status">{{ su_status }}</span>{% endif %}
+    </div>
+  </div>
+</form>

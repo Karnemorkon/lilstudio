@@ -1,0 +1,11 @@
+<div class="result-ok">
+  <audio controls autoplay preload="auto" src="/ui/audio/{{ id }}"></audio>
+  <div class="meta">
+    <span>Голос: <b>{{ voice }}</b></span>
+    <span>Стиль: <b>{{ style }}</b></span>
+    <span>Швидкість: <b>{{ speed }}</b>×</span>
+    <span>Тривалість: <b>{{ seconds }}</b> с</span>
+    <a href="/ui/audio/{{ id }}" download="lilstudio-{{ id }}.wav">Завантажити WAV</a>
+  </div>
+  <p class="preview">{{ preview }}</p>
+</div>

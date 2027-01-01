@@ -1,3 +1,5 @@
+mod ui;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -7,7 +9,7 @@ use axum::{
     extract::{DefaultBodyLimit, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, post, put},
     Json, Router,
 };
 use clap::Parser;
@@ -66,6 +68,7 @@ struct AppState {
     default_voice: String,
     max_chars: usize,
     model: ModelInfo,
+    audio_cache: Arc<Mutex<ui::AudioCache>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -99,6 +102,7 @@ struct HealthOut {
 #[derive(Serialize, Clone)]
 struct ModelInfo {
     tts_dir: String,
+    sample_rate: u32,
     normalizer: bool,
     stressor: bool,
     trie: bool,
@@ -161,6 +165,7 @@ async fn main() -> anyhow::Result<()> {
 
     let model_info = ModelInfo {
         tts_dir: resolved.tts_dir.display().to_string(),
+        sample_rate,
         normalizer: resolved.normalizer_dir.is_some(),
         stressor: resolved.stressor_dir.is_some(),
         trie: resolved.stress_trie.is_some(),
@@ -172,9 +177,16 @@ async fn main() -> anyhow::Result<()> {
         default_voice: default_voice.clone(),
         max_chars: args.max_chars,
         model: model_info.clone(),
+        audio_cache: Arc::new(Mutex::new(ui::AudioCache::new(8))),
     };
 
     let app = Router::new()
+        .route("/", get(ui::ui_index))
+        .route("/static/htmx.min.js", get(static_htmx))
+        .route("/static/studio.css", get(static_css))
+        .route("/ui/synthesize", post(ui::ui_synthesize))
+        .route("/ui/stress-user", put(ui::ui_stress_user_put))
+        .route("/ui/audio/{id}", get(ui::ui_audio))
         .route("/healthz", get(healthz))
         .route("/api/voices", get(list_voices))
         .route("/api/model", get(api_model))
@@ -299,16 +311,7 @@ async fn put_stress_user(State(state): State<AppState>, Json(inp): Json<StressUs
     }
     let user = lilstudio_pipeline::StressUser::from_str(&inp.text);
     let text = user.to_file_text();
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            if let Err(e) = std::fs::create_dir_all(parent) {
-                return internal_error("failed to create stress_user directory", &e.to_string());
-            }
-        }
-    }
-    // Атомарний запис, щоб паралельний синтез не бачив частковий файл.
-    let tmp = path.with_extension("txt.tmp");
-    if let Err(e) = std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)) {
+    if let Err(e) = write_stress_user_file(&path, &text) {
         return internal_error("failed to write stress_user", &e.to_string());
     }
     let entries = user.len();
@@ -323,8 +326,21 @@ async fn put_stress_user(State(state): State<AppState>, Json(inp): Json<StressUs
         .into_response()
 }
 
+/// Атомарний запис `stress_user.txt`, щоб паралельний синтез не бачив частковий файл.
+pub(crate) fn write_stress_user_file(path: &Path, text: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let tmp = path.with_extension("txt.tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
 /// Повернути помилку, якщо рядок виглядає як запис наголосу, але не містить мітки.
-fn validate_stress_user_text(text: &str) -> std::result::Result<(), &'static str> {
+pub(crate) fn validate_stress_user_text(text: &str) -> std::result::Result<(), &'static str> {
     if text.len() > 1_000_000 {
         return Err("stress_user text too large (max 1 MB)");
     }
@@ -358,6 +374,24 @@ fn internal_error(error: &str, detail: &str) -> Response {
 
 fn bad_request(msg: &str) -> Response {
     (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": msg}))).into_response()
+}
+
+async fn static_htmx() -> Response {
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        ui::HTMX_JS,
+    )
+        .into_response()
+}
+
+async fn static_css() -> Response {
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        ui::STUDIO_CSS,
+    )
+        .into_response()
 }
 
 

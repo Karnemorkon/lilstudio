@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}LilStudio — український TTS{% endblock %}</title>
+  <link rel="stylesheet" href="/static/studio.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">LilStudio</span>
+      <span class="tag">Rust-only український TTS · 19 голосів · 12 емоцій</span>
+    </div>
+    <nav class="topnav">
+      <a href="#synth">Синтез</a>
+      <a href="#stress-user">Наголоси</a>
+      <a href="/api/voices" target="_blank">API</a>
+    </nav>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">
+    LilStudio — незалежний проєкт, не афілійований із `skypro1111/liltts`. Без Python у рантаймі, без клонування голосу.
+  </footer>
+</body>
+</html>

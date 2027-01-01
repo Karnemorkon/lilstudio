@@ -14,6 +14,8 @@
 | `holos-tts-core` | https://github.com/Karnemorkon/holos-tts-core | MIT | ідеї/портування текстового пайплайну, `stress_user.txt`, механізм ручного наголосу |
 | `skypro1111/liltts` (код) | https://github.com/skypro1111/liltts | Apache-2.0 | Еталонний фронтенд/контракт `model.json`, правила розмітки, довідкові реалізації |
 | `ort` (ONNX Runtime bindings) | https://github.com/pykeio/ort | MIT | ONNX Runtime inference |
+| `askama`, `askama_web` | https://github.com/askama-rs/askama | MIT OR Apache-2.0 | серверні HTML-шаблони веб-студії |
+| `htmx` v2.0.4 (`crates/lilstudio-server/assets/htmx.min.js`) | https://htmx.org | Zero-Clause BSD (0BSD) | локально вбудований JS для htmx-запитів, без CDN/Node |
 | Інші Rust-залежності | див. `Cargo.lock` | сумісні з комерційним використанням (MIT / Apache-2.0 / BSD тощо) | див. маніфести крейтів |
 
 ---

@@ -9,7 +9,9 @@ description = "Minimal headless LilStudio TTS HTTP server (POST /v1/audio/speech
 
 [dependencies]
 anyhow.workspace = true
-axum = { version = "0.8", features = ["json"] }
+askama = "0.16"
+askama_web = { version = "0.16", features = ["axum-0.8"] }
+axum = { version = "0.8", features = ["json", "form"] }
 clap = { version = "4", features = ["derive", "env"] }
 lilstudio-pipeline = { path = "../lilstudio-pipeline" }
 serde.workspace = true
