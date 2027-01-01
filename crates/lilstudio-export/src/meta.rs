@@ -7,7 +7,7 @@
 use crate::{ExportInput, ExportedChapter};
 
 /// Рядок енкодера, який потрапляє у vendor-поле та `ENCODER`.
-pub(crate) const ENCODER: &str = concat!("Promin TTS ", env!("CARGO_PKG_VERSION"));
+pub(crate) const ENCODER: &str = concat!("LilStudio ", env!("CARGO_PKG_VERSION"));
 
 /// Коментарі книги без обкладинки (її формат відрізняється між контейнерами).
 pub(crate) fn vorbis_comments(

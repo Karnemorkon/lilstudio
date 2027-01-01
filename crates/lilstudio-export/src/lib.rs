@@ -13,7 +13,7 @@
 //! - FLAC lossless читає глави потоково й вбудовує Vorbis comments та нативний
 //!   Picture-блок;
 //! - у кожен файл вбудовуються назва, автор, глави та обкладинка (типово —
-//!   вбудована обкладинка Promin TTS);
+//!   вбудована обкладинка LilStudio);
 //! - субтитри для M4B зсуваються на priming-фрейм кожної глави, для MP3/OGG —
 //!   на вихідний таймлайн WAV; ASS містить послівну караоке-розмітку.
 
@@ -164,7 +164,7 @@ pub struct ExportInput {
     /// `0` — типовий бітрейт для формату.
     pub bitrate_kbps: u32,
     pub metadata: ExportMetadata,
-    /// `None` — вбудована обкладинка Promin TTS.
+    /// `None` — вбудована обкладинка LilStudio.
     pub cover: Option<CoverImage>,
     pub chapters: Vec<ExportChapter>,
 }

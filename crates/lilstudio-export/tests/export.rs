@@ -1,7 +1,7 @@
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use speech_export::{
+use lilstudio_export::{
     combined_ass, combined_subtitles, export_book, Cue, ExportChapter, ExportFormat, ExportInput,
     ExportMetadata, NoopObserver,
 };
@@ -34,7 +34,7 @@ fn write_wav(path: &Path, pcm: &[i16]) {
 }
 
 fn temp_dir() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("speech-export-test-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("lilstudio-export-test-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -194,7 +194,7 @@ fn rejects_wav_with_wrong_sample_rate() {
     let error = export_book(&input, &mut Vec::new(), &mut NoopObserver).unwrap_err();
     assert!(matches!(
         error,
-        speech_export::ExportError::WavFormat { .. }
+        lilstudio_export::ExportError::WavFormat { .. }
     ));
 }
 
@@ -259,5 +259,5 @@ fn rejects_out_of_range_bitrate() {
     let mut input = book(&dir, ExportFormat::Ogg);
     input.bitrate_kbps = 256;
     let error = export_book(&input, &mut Vec::new(), &mut NoopObserver).unwrap_err();
-    assert!(matches!(error, speech_export::ExportError::Invalid(_)));
+    assert!(matches!(error, lilstudio_export::ExportError::Invalid(_)));
 }

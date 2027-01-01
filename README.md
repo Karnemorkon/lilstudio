@@ -8,10 +8,12 @@
 
 **Етап 0 (fork + поетапне видалення) — виконано:**
 - fork `promin-tts` імпортовано з повною git-історією (`upstream/main` є предком поточної гілки); додано юридичні артефакти (`THIRD_PARTY_LICENSES.md`, дисклеймер); вихідний README збережено в [docs/PROMIN_UPSTREAM_README.md](docs/PROMIN_UPSTREAM_README.md).
-- видалено заборонені/зайві шляхи форку: `speech-server` (clone API/UI, React/Vite, старий ASR), `speech-inference` (Gemma-3-270M, `voice_encoder.onnx`, Holos bundle), `speech-asr` (W2V-BERT), `speech-core::custom_voices`, `speech-text::gemma_prep`, Tauri/Node desktop, Python-скрипти та застарілі Dockerfile/compose. Залишено Rust-only ядро для подальшого портування проєктів/експорту (`speech-core`, `speech-text`, `speech-audio`, `speech-export`).
+- видалено заборонені/зайві шляхи форку: `speech-server` (clone API/UI, React/Vite, старий ASR), `speech-inference` (Gemma-3-270M, `voice_encoder.onnx`, Holos bundle), `speech-asr` (W2V-BERT), `speech-core::custom_voices`, `speech-text::gemma_prep`, Tauri/Node desktop, Python-скрипти та застарілі Dockerfile/compose. Залишено Rust-only ядро проєктів/тексту/аудіо (`speech-core`, `speech-text`, `speech-audio`).
 - реалізовано Rust-only пайплайн і headless сервер: `lilstudio-text`, `lilstudio-stress`, `lilstudio-normalizer`, `lilstudio-infer`, `lilstudio-audio`, `lilstudio-pipeline`, `lilstudio-server`.
+- реалізовано веб-студію `Axum + Askama + htmx` з вбудованими ассетами (без Node/CDN): форма синтезу з вибором голосу/емоції/швидкості/тону, відтворення WAV та редактор `stress_user.txt`.
+- реалізовано ядро `.speechproj` і рендер глав (`lilstudio-core`) та експорт (`lilstudio-export`: M4B/MP3/OGG/FLAC + SRT/VTT/ASS), перевірені живим smoke з реальними ONNX-моделями.
 
-Далі — веб-студія `Axum + Askama + htmx`, `.speechproj`/експорт, desktop `egui/Slint`, Android, Back-ASR PoC `sherpa-onnx`.
+Далі — Back-ASR PoC `sherpa-onnx`, desktop `egui/Slint`, Android (proxy MVP та ONNX Runtime Mobile).
 
 Архітектурні рішення та критерії приймання:
 - [plan-rozrobky-tts-v2.md](plan-rozrobky-tts-v2.md) — дорожня карта
@@ -49,6 +51,14 @@ curl -X POST http://127.0.0.1:8010/v1/audio/speech \
   --output out.wav
 ```
 
-Endpoints: `GET /healthz`, `GET /api/voices`, `GET /api/model`, `GET|PUT /api/stress-user`, `POST /v1/audio/speech`. Docker: `docker compose -f deploy/docker-compose.yml up --build`.
+Endpoints: `GET /` (веб-студія), `/static/*`, `/ui/synthesize`, `/ui/audio/{id}`, `PUT /ui/stress-user`, `GET /healthz`, `GET /api/voices`, `GET /api/model`, `GET|PUT /api/stress-user`, `POST /v1/audio/speech`. Docker: `docker compose -f deploy/docker-compose.yml up --build`.
+
+Живі smoke-тести з реальними моделями (на тестовій машині):
+
+```bash
+LILSTUDIO_MODELS_DIR=/root/liltts-service/models \
+LILSTUDIO_STRESS_TRIE=/root/liltts-service/.venv/lib/python3.13/site-packages/ukrainian_word_stress/data/stress.trie \
+cargo test -p lilstudio-core --test live_chapter_render -- --nocapture
+```
 
 Ліцензія коду форку: MIT (див. [LICENSE](LICENSE)). Походження й атрибуція всіх компонентів: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

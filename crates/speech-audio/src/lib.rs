@@ -24,7 +24,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-/// Частота дискретизації моделі HolosTTS.
+/// Частота дискретизації аудіо LilStudio (24 кГц mono).
 pub const SAMPLE_RATE: u32 = 24_000;
 
 /// float32 (довільна амплітуда) -> int16 з піковою нормалізацією.

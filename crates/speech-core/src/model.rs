@@ -6,7 +6,7 @@
 //!
 //! Ідентичність — це не «версія застосунку», а відбиток файлів: SHA-256 графа
 //! та словника фонем. Вона стабільна між перезапусками і змінюється навіть
-//! тоді, коли файл моделі замінили без зміни імені (`holos_cpu_int8.onnx`).
+//! тоді, коли файл моделі замінили без зміни імені (`model.onnx`).
 
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -19,11 +19,11 @@ use sha2::{Digest, Sha256};
 /// Версія формату ідентичності (не версія моделі).
 pub const MODEL_IDENTITY_SCHEMA: u32 = 1;
 
-/// Ліцензія вагів HolosTTS.
+/// Ліцензія вагів `Morkon/liltts-19-voices-emotional-tts`.
 pub const DEFAULT_MODEL_LICENSE: &str = "MIT";
 
-/// Родина моделей за замовчуванням.
-pub const DEFAULT_MODEL_ID: &str = "holos-tts";
+/// Родина моделей за замовчуванням (LilStudio / liltts).
+pub const DEFAULT_MODEL_ID: &str = "liltts";
 
 /// Незмінна ідентичність завантаженої моделі.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,9 +31,9 @@ pub struct ModelIdentity {
     /// Версія структури цього запису.
     #[serde(default = "default_schema")]
     pub schema: u32,
-    /// Родина моделей, напр. `holos-tts`.
+    /// Родина моделей, напр. `liltts`.
     pub id: String,
-    /// Варіант у межах родини, напр. `holos_cpu_int8` або `onnx`.
+    /// Варіант у межах родини, напр. `onnx`.
     pub variant: String,
     /// SHA-256 файлу ONNX-графа.
     pub sha256: String,
@@ -79,7 +79,7 @@ impl ModelIdentity {
         })
     }
 
-    /// Перевизначити родину моделей (напр. для майбутнього бандла `holos-onnx`).
+    /// Перевизначити родину моделей (напр. `liltts`).
     pub fn with_id(mut self, id: impl Into<String>) -> Self {
         self.id = id.into();
         self
@@ -91,7 +91,7 @@ impl ModelIdentity {
         self
     }
 
-    /// Коротке позначення для логів: `holos-tts/holos_cpu_int8@a1b2c3d4e5f6`.
+    /// Коротке позначення для логів: `liltts/onnx@a1b2c3d4e5f6`.
     pub fn short(&self) -> String {
         let hash = self.sha256.get(..12).unwrap_or(&self.sha256);
         format!("{}/{}@{hash}", self.id, self.variant)
@@ -252,7 +252,7 @@ mod tests {
         let vocab = temp_file("vocab.json", b"{}");
         let identity = ModelIdentity::compute(&model, &vocab, 24_000, 256)
             .unwrap()
-            .with_id("holos-tts")
+            .with_id("liltts")
             .with_variant("v2");
         let json = serde_json::to_string(&identity).unwrap();
         let parsed: ModelIdentity = serde_json::from_str(&json).unwrap();

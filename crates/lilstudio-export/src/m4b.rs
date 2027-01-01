@@ -160,7 +160,7 @@ fn build_udta(
         text_atom(atoms::GENRE, "Audiobook"),
         text_atom(
             atoms::ENCODER,
-            concat!("Promin TTS ", env!("CARGO_PKG_VERSION")),
+            concat!("LilStudio ", env!("CARGO_PKG_VERSION")),
         ),
     ];
     if !metadata.author.trim().is_empty() {

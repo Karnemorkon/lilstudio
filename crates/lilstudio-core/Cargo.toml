@@ -1,0 +1,18 @@
+[package]
+name = "lilstudio-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "LilStudio .speechproj model, chapter rendering and model identity"
+
+[dependencies]
+anyhow.workspace = true
+lilstudio-infer = { path = "../lilstudio-infer" }
+lilstudio-pipeline = { path = "../lilstudio-pipeline" }
+sha2.workspace = true
+speech-core = { path = "../speech-core" }
+
+[dev-dependencies]
+lilstudio-export = { path = "../lilstudio-export" }

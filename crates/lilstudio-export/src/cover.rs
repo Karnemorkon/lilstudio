@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-/// Вбудована обкладинка Promin TTS (600×600 PNG).
+/// Вбудована обкладинка LilStudio (600×600 PNG).
 const DEFAULT_COVER_PNG: &[u8] = include_bytes!("../assets/cover.png");
 
 /// Обкладинка для вбудовування в аудіофайл.

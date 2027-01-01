@@ -31,7 +31,7 @@ fn header(title: &str) -> String {
     let title = title.replace(['\r', '\n'], " ");
     format!(
         "[Script Info]\n\
-         ; Promin TTS ASS subtitles\n\
+         ; LilStudio ASS subtitles\n\
          Title: {title}\n\
          ScriptType: v4.00+\n\
          WrapStyle: 0\n\

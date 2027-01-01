@@ -2,6 +2,8 @@
 resolver = "2"
 members = [
     "crates/lilstudio-audio",
+    "crates/lilstudio-core",
+    "crates/lilstudio-export",
     "crates/lilstudio-infer",
     "crates/lilstudio-normalizer",
     "crates/lilstudio-pipeline",
@@ -11,14 +13,13 @@ members = [
     "crates/speech-core",
     "crates/speech-text",
     "crates/speech-audio",
-    "crates/speech-export",
 ]
 
 [workspace.package]
 version = "0.19.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/Karnemorkon/promin-tts"
+repository = "https://github.com/Karnemorkon/lilstudio"
 rust-version = "1.88"
 
 [workspace.dependencies]

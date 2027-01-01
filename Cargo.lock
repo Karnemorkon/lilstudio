@@ -1114,6 +1114,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "lilstudio-core"
+version = "0.19.0"
+dependencies = [
+ "anyhow",
+ "lilstudio-export",
+ "lilstudio-infer",
+ "lilstudio-pipeline",
+ "sha2",
+ "speech-core",
+]
+
+[[package]]
+name = "lilstudio-export"
+version = "0.19.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "claxon",
+ "flacenc",
+ "hound",
+ "id3-core",
+ "mp4-core",
+ "mp4io",
+ "ogg",
+ "rusty-opus",
+ "rusty_aac",
+ "rusty_mp3",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "lilstudio-infer"
 version = "0.19.0"
 dependencies = [
@@ -1966,28 +2000,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "thiserror 2.0.21",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "speech-export"
-version = "0.19.0"
-dependencies = [
- "anyhow",
- "base64",
- "claxon",
- "flacenc",
- "hound",
- "id3-core",
- "mp4-core",
- "mp4io",
- "ogg",
- "rusty-opus",
- "rusty_aac",
- "rusty_mp3",
- "serde",
  "thiserror 2.0.21",
  "tracing",
  "uuid",
