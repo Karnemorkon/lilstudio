@@ -10,12 +10,13 @@ use std::path::Path;
 use anyhow::{bail, Context, Result};
 use fancy_regex::Regex;
 use lilstudio_audio::{join_with_silence, normalize_peak, wav_bytes};
-use lilstudio_infer::{LilttsInferencer, StyleMix, SynthRequest};
+use lilstudio_infer::{LilttsInferencer, SpeedSpec, StyleMix, SynthRequest};
 use lilstudio_normalizer::OnnxNormalizer;
 use lilstudio_stress::{stress_text, OnnxStressor, StressTrie};
+use lilstudio_text::frontend::{parse_speed_tags, strip_unsupported_markup};
 use lilstudio_text::g2p::phonemize;
 use lilstudio_text::normalize::normalize;
-use lilstudio_text::stress_dict::StressUser;
+use lilstudio_text::stress_dict::{apply_manual_marks, StressUser};
 
 #[derive(Debug, Clone)]
 pub struct SynthOptions {
@@ -80,6 +81,10 @@ impl Pipeline {
         self
     }
 
+    pub fn set_stress_user(&mut self, u: StressUser) {
+        self.stress_user = u;
+    }
+
     pub fn tts(&self) -> &LilttsInferencer {
         &self.tts
     }
@@ -115,27 +120,64 @@ impl Pipeline {
         Ok(Self { normalizer, stressor, trie, stress_user: StressUser::default(), tts })
     }
 
+    pub fn load_stress_user(&mut self, path: impl AsRef<Path>) -> Result<()> {
+        let u = StressUser::from_file(path.as_ref())?;
+        self.stress_user = u;
+        Ok(())
+    }
+
     /// Синтезувати текст у float32 PCM (mono 24 kHz).
     pub fn synthesize(&self, text: &str, opts: &SynthOptions) -> Result<Vec<f32>> {
-        let text = text.trim();
-        if text.is_empty() {
+        let text = strip_unsupported_markup(text.trim());
+        if text.trim().is_empty() {
             bail!("empty input");
         }
 
+        // Parse [speed=...] tags first (they must survive normalizer as structure).
+        let segments = parse_speed_tags(&text).context("invalid speed markup")?;
+        let mut waves: Vec<Vec<f32>> = Vec::new();
+        for seg in segments {
+            let seg_text = seg.text.trim();
+            if seg_text.is_empty() {
+                continue;
+            }
+            let mut seg_opts = opts.clone();
+            if let Some(f) = seg.factor {
+                seg_opts.speed = (opts.speed * f).clamp(0.25, 4.0);
+            }
+            let mut w = self.synthesize_plain(seg_text, &seg_opts)?;
+            if !w.is_empty() {
+                waves.push(w.drain(..).collect());
+            }
+        }
+        if waves.is_empty() {
+            bail!("nothing to pronounce");
+        }
+        // segments already include sentence-level pauses inside synthesize_plain; join without extra gap
+        let mut audio: Vec<f32> = Vec::with_capacity(waves.iter().map(|w| w.len()).sum());
+        for w in waves {
+            audio.extend_from_slice(&w);
+        }
+        normalize_peak(&mut audio, opts.target_peak);
+        lilstudio_audio::validate_audio(&audio)?;
+        Ok(audio)
+    }
+
+    fn synthesize_plain(&self, text: &str, opts: &SynthOptions) -> Result<Vec<f32>> {
         // 1) neural verbalization
         let verbalized = match &self.normalizer {
             Some(n) => n.normalize(text).context("normalizer failed")?,
             None => text.to_string(),
         };
 
-        // 2) stress (ONNX + trie fallback/missing)
-        let stressed = stress_text(&verbalized, self.stressor.as_ref(), self.trie.as_ref())
+        // 2) preserve manual stress marks (+/acute) from user dict/input, then run auto stress.
+        //    OnnxStressor strips existing marks, so we reapply manual marks after.
+        let (with_manual, _) = apply_manual_marks(&verbalized, &self.stress_user);
+        let stressed = stress_text(&with_manual, self.stressor.as_ref(), self.trie.as_ref())
             .context("stress failed")?;
+        let (stressed, _) = apply_manual_marks(&stressed, &self.stress_user);
 
-        // 3) user stress overrides (manual + / acute marks from stress_user.txt)
-        let (stressed, _) = lilstudio_text::stress_dict::apply_manual_marks(&stressed, &self.stress_user);
-
-        // 4) sentence split
+        // 3) sentence split
         let sentences = split_sentences(&stressed);
         let mut chunks: Vec<Vec<f32>> = Vec::new();
         for sentence in sentences {
@@ -149,11 +191,10 @@ impl Pipeline {
             }
         }
         if chunks.is_empty() {
-            bail!("nothing to pronounce");
+            return Ok(Vec::new());
         }
         let mut audio = join_with_silence(&chunks, opts.silence_ms, self.tts.meta.sample_rate);
         normalize_peak(&mut audio, opts.target_peak);
-        lilstudio_audio::validate_audio(&audio)?;
         Ok(audio)
     }
 
@@ -192,7 +233,7 @@ impl Pipeline {
             tokens: ph.ids,
             stress: ph.stress,
             voice: opts.voice.clone(),
-            speed: lilstudio_infer::SpeedSpec::Uniform(opts.speed),
+            speed: SpeedSpec::Uniform(opts.speed),
             pitch_shift: opts.pitch_shift,
             pitch_range: opts.pitch_range,
             style: opts.style.clone(),
@@ -214,7 +255,7 @@ impl Pipeline {
             tokens: ids[..end].to_vec(),
             stress: stress[..end].to_vec(),
             voice: opts.voice.clone(),
-            speed: lilstudio_infer::SpeedSpec::Uniform(opts.speed),
+            speed: SpeedSpec::Uniform(opts.speed),
             pitch_shift: opts.pitch_shift,
             pitch_range: opts.pitch_range,
             style: opts.style.clone(),

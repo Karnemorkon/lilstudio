@@ -39,6 +39,14 @@ struct Args {
     #[arg(long, env = "LILSTUDIO_STRESS_TRIE")]
     stress_trie: Option<PathBuf>,
 
+    /// Optional stress_user.txt with manual stress overrides (format: ка+ва)
+    #[arg(long, env = "LILSTUDIO_STRESS_USER")]
+    stress_user: Option<PathBuf>,
+
+    /// Max input chars (0 = unlimited)
+    #[arg(long, env = "LILSTUDIO_MAX_CHARS", default_value_t = 2000)]
+    max_chars: usize,
+
     /// ONNX intra-op threads
     #[arg(long, env = "LILSTUDIO_THREADS", default_value_t = 4)]
     threads: i16,
@@ -48,6 +56,7 @@ struct Args {
 struct AppState {
     pipeline: Arc<Mutex<Pipeline>>,
     default_voice: String,
+    max_chars: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -88,7 +97,7 @@ async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
     info!("loading models...");
-    let pipeline = Pipeline::open(
+    let mut pipeline = Pipeline::open(
         &args.tts_dir,
         args.normalizer_dir.as_ref(),
         args.stressor_dir.as_ref(),
@@ -96,6 +105,10 @@ async fn main() -> anyhow::Result<()> {
         args.threads,
     )
     .context("failed to load pipeline")?;
+    if let Some(path) = &args.stress_user {
+        pipeline.load_stress_user(path).with_context(|| format!("load stress_user {}", path.display()))?;
+        info!(path = %path.display(), "loaded stress_user");
+    }
     let voices = pipeline.tts().meta.voices.clone();
     let sample_rate = pipeline.tts().meta.sample_rate;
     let default_voice = voices.first().cloned().unwrap_or_else(|| "Siren".into());
@@ -104,6 +117,7 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState {
         pipeline: Arc::new(Mutex::new(pipeline)),
         default_voice: default_voice.clone(),
+        max_chars: args.max_chars,
     };
 
     let app = Router::new()
@@ -146,13 +160,16 @@ async fn list_voices(State(state): State<AppState>) -> Json<serde_json::Value> {
 }
 
 async fn speech(State(state): State<AppState>, Json(inp): Json<SpeechIn>) -> Response {
-    let text = inp.input.trim().to_string();
+    let mut text = inp.input.trim().to_string();
     if text.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error":"empty input"})),
         )
             .into_response();
+    }
+    if state.max_chars > 0 && text.chars().count() > state.max_chars {
+        text = text.chars().take(state.max_chars).collect();
     }
     if inp.response_format != "wav" {
         return (
@@ -165,7 +182,7 @@ async fn speech(State(state): State<AppState>, Json(inp): Json<SpeechIn>) -> Res
     let speed = if inp.speed.is_finite() && inp.speed > 0.0 { inp.speed } else { 1.0 };
     let opts = SynthOptions {
         voice,
-        speed,
+        speed: speed.clamp(0.25, 4.0),
         ..SynthOptions::default()
     };
 
