@@ -8,7 +8,6 @@ rust-version.workspace = true
 description = "lilstressor-uk ONNX stress + stress.trie dictionary fallback (pure Rust runtime)"
 
 [dependencies]
-lilstudio-text = { path = "../lilstudio-text" }
 
 anyhow.workspace = true
 ndarray.workspace = true
