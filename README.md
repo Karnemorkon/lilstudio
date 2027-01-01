@@ -15,7 +15,9 @@
 
 - проведено Back-ASR PoC на `sherpa-onnx` (опційний `lilstudio-asr`, feature `sherpa`): українська модель `ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8` (MIT, 214 MB), 8/8 TTS→ASR кейсів з CER/WER 0.000, RTF 0.285, peak RSS ~268 MB; `TinyASR` не потрібен. Детально: [docs/asr-poc-report.md](docs/asr-poc-report.md).
 
-Далі — desktop `egui/Slint`, Android (proxy MVP та ONNX Runtime Mobile), підключення ASR до QC-панелі.
+- реалізовано нативний desktop-клієнт `egui` (`crates/lilstudio-desktop`) із вбудованим локальним `lilstudio-server` на вільному порту `127.0.0.1:0` за замовчуванням; вибір голосу/емоції/швидкості, збереження WAV та `--remote-url`.
+
+Далі — Android (proxy MVP та ONNX Runtime Mobile), підключення ASR до QC-панелі, розширення веб-студії (SSE прогрес, `.speechproj`/ролі/тейки).
 
 Архітектурні рішення та критерії приймання:
 - [plan-rozrobky-tts-v2.md](plan-rozrobky-tts-v2.md) — дорожня карта
@@ -53,7 +55,16 @@ curl -X POST http://127.0.0.1:8010/v1/audio/speech \
   --output out.wav
 ```
 
-Endpoints: `GET /` (веб-студія), `/static/*`, `/ui/synthesize`, `/ui/audio/{id}`, `PUT /ui/stress-user`, `GET /healthz`, `GET /api/voices`, `GET /api/model`, `GET|PUT /api/stress-user`, `POST /v1/audio/speech`. Docker: `docker compose -f deploy/docker-compose.yml up --build`.
+Endpoints: `GET /` (веб-студія), `/static/*`, `/ui/synthesize`, `/ui/audio/{id}`, `PUT /ui/stress-user`, `GET /healthz`, `GET /api/voices`, `GET /api/model`, `GET|PUT /api/stress-user`, `POST /v1/audio/speech` (поля `input`, `voice`, `speed`, `style`, `style_strength`, `response_format`). Docker: `docker compose -f deploy/docker-compose.yml up --build`.
+
+Нативний desktop-клієнт (окремий workspace через важкий GUI-стек `eframe`; без WebKit/Node/Python):
+
+```bash
+cd crates/lilstudio-desktop
+LILSTUDIO_MODELS_DIR=/path/to/models cargo run --release
+# або підключення до вже запущеного сервера:
+cargo run --release -- --remote-url http://127.0.0.1:8010
+```
 
 Живі smoke-тести з реальними моделями (на тестовій машині):
 

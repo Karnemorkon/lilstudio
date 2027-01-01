@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "lilstudio-desktop"
+version = "0.19.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Karnemorkon/lilstudio"
+rust-version = "1.95"
+description = "Native LilStudio desktop client (egui) with embedded local TTS server"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland"] }
+lilstudio-server = { path = "../lilstudio-server" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ureq = { version = "2.12", features = ["json"] }

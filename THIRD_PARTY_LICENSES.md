@@ -16,6 +16,7 @@
 | `ort` (ONNX Runtime bindings) | https://github.com/pykeio/ort | MIT | ONNX Runtime inference |
 | `askama`, `askama_web` | https://github.com/askama-rs/askama | MIT OR Apache-2.0 | серверні HTML-шаблони веб-студії |
 | `htmx` v2.0.4 (`crates/lilstudio-server/assets/htmx.min.js`) | https://htmx.org | Zero-Clause BSD (0BSD) | локально вбудований JS для htmx-запитів, без CDN/Node |
+| `eframe`, `egui`, `egui_glow`, `egui-winit` v0.38.1 | https://github.com/emilk/egui | MIT OR Apache-2.0 | нативний desktop-клієнт (`crates/lilstudio-desktop`, glow + X11/Wayland), без WebKit/Node |
 | `sherpa-onnx`, `sherpa-onnx-sys` v2.0.4 | https://github.com/k2-fsa/sherpa-onnx | Apache-2.0 | опційний Back-ASR PoC (`lilstudio-asr`, feature `sherpa`); статична нативна бібліотека завантажується на етапі збірки |
 | Інші Rust-залежності | див. `Cargo.lock` | сумісні з комерційним використанням (MIT / Apache-2.0 / BSD тощо) | див. маніфести крейтів |
 

@@ -205,6 +205,14 @@ fn http_mvp_smoke() {
         http("POST", "/v1/audio/speech", Some(r#"{"input":"Привіт","speed":9.0}"#), port).status,
         400
     );
+    assert_eq!(
+        http("POST", "/v1/audio/speech", Some(r#"{"input":"Привіт","style":"невідомий:0.5"}"#), port).status,
+        400
+    );
+    assert_eq!(
+        http("POST", "/v1/audio/speech", Some(r#"{"input":"Привіт","style_strength":2.0}"#), port).status,
+        400
+    );
     let long = format!(r#"{{"input":"{}"}}"#, "а".repeat(2001));
     assert_eq!(http("POST", "/v1/audio/speech", Some(&long), port).status, 400);
 
@@ -222,6 +230,15 @@ fn http_mvp_smoke() {
     let secs = (speech.body.len() - 44) as f32 / 48000.0;
     eprintln!("http_smoke wav seconds={secs:.2}, stress_user entries={}", su1["entries"]);
     assert!(secs > 1.0);
+
+    let styled = http(
+        "POST",
+        "/v1/audio/speech",
+        Some(r#"{"input":"Привіт! Як справи?","voice":"Boyd","style":"радість:0.8,шепіт:0.3","style_strength":0.9}"#),
+        port,
+    );
+    assert_eq!(styled.status, 200, "{}", String::from_utf8_lossy(&styled.body));
+    assert_eq!(&styled.body[0..4], b"RIFF");
 
     // Web-студія: Askama + htmx (вбудовані ассети, без Node/CDN)
     let page = http("GET", "/", None, port);
