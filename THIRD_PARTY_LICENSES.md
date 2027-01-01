@@ -16,6 +16,7 @@
 | `ort` (ONNX Runtime bindings) | https://github.com/pykeio/ort | MIT | ONNX Runtime inference |
 | `askama`, `askama_web` | https://github.com/askama-rs/askama | MIT OR Apache-2.0 | серверні HTML-шаблони веб-студії |
 | `htmx` v2.0.4 (`crates/lilstudio-server/assets/htmx.min.js`) | https://htmx.org | Zero-Clause BSD (0BSD) | локально вбудований JS для htmx-запитів, без CDN/Node |
+| `sherpa-onnx`, `sherpa-onnx-sys` v2.0.4 | https://github.com/k2-fsa/sherpa-onnx | Apache-2.0 | опційний Back-ASR PoC (`lilstudio-asr`, feature `sherpa`); статична нативна бібліотека завантажується на етапі збірки |
 | Інші Rust-залежності | див. `Cargo.lock` | сумісні з комерційним використанням (MIT / Apache-2.0 / BSD тощо) | див. маніфести крейтів |
 
 ---
@@ -61,8 +62,10 @@
 
 | Компонент | Призначення | Ліцензія (перевірити перед увімкненням) |
 | :--- | :--- | :--- |
-| `sherpa-onnx` + українська ASR-модель | Back-ASR PoC | Код Apache-2.0; ліцензію конкретних ваг перевірити під час PoC |
-| `TinyASR` | резервний Back-ASR (лише після PoC) | перевірити перед інтеграцією |
+| `ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8` (похідна `asfberlin/fast-ukrainian-asr` / `salute-developers/GigaAM`) | Ukrainian Back-ASR PoC (`model.int8.onnx`, 214.3 MB, `nemo_ctc`) | **MIT** (ваги й код); навчальні дані `Yehor/broadcast-speech-uk` та Common Voice 22 Ukrainian — перевіряти окремо при публікації похідних даних | Див. [docs/asr-poc-report.md](docs/asr-poc-report.md) |
+| `mults/mova-asr-uk-citrinet512-int8` (36 MB, BSD-3-Clause) | альтернативна компактна українська CTC-модель для мобільного профілю | BSD-3-Clause | не вибрана як основна для PoC (менша точність на українській за GigaAM) |
+| `sherpa-onnx-moonshine-base-uk-quantized-2026-02-27` (135 MB) | Moonshine v2 base uk | **Moonshine AI Community License (некомерційна, обмеження за виручкою та атрибуція «Powered by Moonshine AI»)** | **відхилена** як основний бекенд через некомерційні обмеження |
+| `TinyASR` | резервний Back-ASR | не інтегровано | **не потрібен**: PoC `sherpa-onnx` пройшов критерії |
 | ONNX Runtime Mobile / XNNPACK | Android offline inference | MIT / Apache-2.0 (залежно від дистрибутива) |
 
 ---

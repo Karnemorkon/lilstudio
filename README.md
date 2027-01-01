@@ -13,7 +13,9 @@
 - реалізовано веб-студію `Axum + Askama + htmx` з вбудованими ассетами (без Node/CDN): форма синтезу з вибором голосу/емоції/швидкості/тону, відтворення WAV та редактор `stress_user.txt`.
 - реалізовано ядро `.speechproj` і рендер глав (`lilstudio-core`) та експорт (`lilstudio-export`: M4B/MP3/OGG/FLAC + SRT/VTT/ASS), перевірені живим smoke з реальними ONNX-моделями.
 
-Далі — Back-ASR PoC `sherpa-onnx`, desktop `egui/Slint`, Android (proxy MVP та ONNX Runtime Mobile).
+- проведено Back-ASR PoC на `sherpa-onnx` (опційний `lilstudio-asr`, feature `sherpa`): українська модель `ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8` (MIT, 214 MB), 8/8 TTS→ASR кейсів з CER/WER 0.000, RTF 0.285, peak RSS ~268 MB; `TinyASR` не потрібен. Детально: [docs/asr-poc-report.md](docs/asr-poc-report.md).
+
+Далі — desktop `egui/Slint`, Android (proxy MVP та ONNX Runtime Mobile), підключення ASR до QC-панелі.
 
 Архітектурні рішення та критерії приймання:
 - [plan-rozrobky-tts-v2.md](plan-rozrobky-tts-v2.md) — дорожня карта

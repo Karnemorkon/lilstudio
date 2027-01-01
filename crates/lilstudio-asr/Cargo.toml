@@ -1,0 +1,24 @@
+[package]
+name = "lilstudio-asr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Back-ASR PoC for Ukrainian QC (sherpa-onnx feature flag)"
+
+[features]
+default = []
+sherpa = ["dep:sherpa-onnx", "dep:serde_json"]
+
+[dependencies]
+anyhow.workspace = true
+hound.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, optional = true }
+sherpa-onnx = { version = "2.0.4", optional = true }
+
+[[bin]]
+name = "lilstudio-asr-poc"
+path = "src/bin/asr_poc.rs"
+required-features = ["sherpa"]

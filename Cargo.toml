@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/lilstudio-asr",
     "crates/lilstudio-audio",
     "crates/lilstudio-core",
     "crates/lilstudio-export",
