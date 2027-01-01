@@ -2,6 +2,7 @@
 //!
 //! Може запускатись як окремий бінарник або бути вбудованим у нативний десктоп.
 
+pub mod studio;
 pub mod ui;
 
 use std::net::SocketAddr;
@@ -64,15 +65,21 @@ pub struct Args {
     /// ONNX intra-op threads
     #[arg(long, env = "LILSTUDIO_THREADS", default_value_t = 4)]
     pub threads: i16,
+
+    /// Directory for saved `.speechproj` files (optional; editor works in-memory otherwise)
+    #[arg(long, env = "LILSTUDIO_PROJECTS_DIR")]
+    pub projects_dir: Option<PathBuf>,
 }
 
 #[derive(Clone)]
 pub struct AppState {
-    pipeline: Arc<Mutex<Pipeline>>,
-    default_voice: String,
-    max_chars: usize,
-    model: ModelInfo,
-    audio_cache: Arc<Mutex<ui::AudioCache>>,
+    pub(crate) pipeline: Arc<Mutex<Pipeline>>,
+    pub(crate) default_voice: String,
+    pub(crate) max_chars: usize,
+    pub(crate) model: ModelInfo,
+    pub(crate) audio_cache: Arc<Mutex<ui::AudioCache>>,
+    pub(crate) projects_dir: Option<PathBuf>,
+    pub(crate) studio: Arc<Mutex<studio::Studio>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -112,13 +119,13 @@ struct HealthOut {
 }
 
 #[derive(Serialize, Clone)]
-struct ModelInfo {
-    tts_dir: String,
-    sample_rate: u32,
-    normalizer: bool,
-    stressor: bool,
-    trie: bool,
-    stress_user: Option<String>,
+pub(crate) struct ModelInfo {
+    pub(crate) tts_dir: String,
+    pub(crate) sample_rate: u32,
+    pub(crate) normalizer: bool,
+    pub(crate) stressor: bool,
+    pub(crate) trie: bool,
+    pub(crate) stress_user: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -178,10 +185,12 @@ pub fn build_state(args: &Args) -> Result<AppState> {
 
     Ok(AppState {
         pipeline: Arc::new(Mutex::new(pipeline)),
-        default_voice,
+        default_voice: default_voice.clone(),
         max_chars: args.max_chars,
         model: model_info,
-        audio_cache: Arc::new(Mutex::new(ui::AudioCache::new(8))),
+        audio_cache: Arc::new(Mutex::new(ui::AudioCache::new(64))),
+        projects_dir: args.projects_dir.clone(),
+        studio: Arc::new(Mutex::new(studio::Studio::new(&default_voice))),
     })
 }
 
@@ -194,6 +203,18 @@ pub fn app_router(state: AppState, max_body_bytes: usize) -> Router {
         .route("/ui/synthesize", post(ui::ui_synthesize))
         .route("/ui/stress-user", put(ui::ui_stress_user_put))
         .route("/ui/audio/{id}", get(ui::ui_audio))
+        .route("/ui/studio", get(studio::studio_get))
+        .route("/ui/studio/import", post(studio::studio_import))
+        .route("/ui/studio/chapter", post(studio::studio_chapter))
+        .route("/ui/studio/role", post(studio::studio_role))
+        .route("/ui/studio/line/select", post(studio::studio_line_select))
+        .route("/ui/studio/line/save", post(studio::studio_line_save))
+        .route("/ui/studio/line/render", post(studio::studio_line_render))
+        .route("/ui/studio/chapter/render", post(studio::studio_chapter_render))
+        .route("/ui/studio/export", post(studio::studio_export))
+        .route("/ui/studio/download/{id}", get(studio::studio_download))
+        .route("/ui/studio/save", post(studio::studio_save))
+        .route("/ui/studio/events", get(studio::studio_events))
         .route("/healthz", get(healthz))
         .route("/api/voices", get(list_voices))
         .route("/api/model", get(api_model))

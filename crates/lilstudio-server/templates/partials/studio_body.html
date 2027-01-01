@@ -1,0 +1,159 @@
+<div class="studio-head">
+  <div>
+    <h2>{{ title }}</h2>
+    <small class="muted">проєкт {{ project_id }}</small>
+  </div>
+  <span class="status-line">{{ status }}</span>
+</div>
+{% if !error.is_empty() %}<p class="error-line">{{ error }}</p>{% endif %}
+
+<div class="studio-grid">
+  <!-- Панель 1: імпорт, глави, ролі -->
+  <aside class="studio-panel">
+    <h3>Глави та ролі</h3>
+    <form class="stack" hx-post="/ui/studio/import" hx-target="#studio-root" hx-swap="outerHTML">
+      <label for="imp-title">Назва</label>
+      <input id="imp-title" name="title" placeholder="Назва проєкту">
+      <label for="imp-text">Текст або <code>.speechproj</code> (JSON)</label>
+      <textarea id="imp-text" name="text" rows="5" required
+        placeholder="# Розділ 1&#10;Іван: Привіт! Як справи?&#10;[Марія] Добре, дякую."></textarea>
+      <button type="submit" class="primary">Імпортувати</button>
+    </form>
+
+    <h4>Глави ({{ chapters.len() }})</h4>
+    <div class="chapter-list">
+      {% for ch in chapters %}
+      <button class="chapter-item {% if ch.active %}active{% endif %}"
+              hx-post="/ui/studio/chapter"
+              hx-vals='{"index": "{{ ch.index }}"}'
+              hx-target="#studio-root" hx-swap="outerHTML">
+        <b>{{ ch.title }}</b>
+        <small>{{ ch.chars }} симв. · {{ ch.status }}</small>
+      </button>
+      {% else %}
+      <p class="muted">Глав поки немає — імпортуйте текст.</p>
+      {% endfor %}
+    </div>
+
+    <h4>Ролі → голоси</h4>
+    <div class="role-list">
+      {% for role in roles %}
+      <form class="role-row" hx-post="/ui/studio/role" hx-target="#studio-root" hx-swap="outerHTML">
+        <input type="hidden" name="name" value="{{ role.name }}">
+        <span class="role-name">{{ role.name }}</span>
+        <select name="voice" onchange="this.form.requestSubmit()">
+          {% for (value, label, selected) in role.voice_options %}
+          <option value="{{ value }}" {% if selected %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      {% else %}
+      <p class="muted">Ролі визначаються автоматично з префіксів <code>Ім'я:</code> або <code>[Ім'я]</code>.</p>
+      {% endfor %}
+    </div>
+  </aside>
+
+  <!-- Панель 2: стрічка реплік -->
+  <section class="studio-panel">
+    <h3>Репліки · {{ chapter_title }}</h3>
+    <p class="muted">Правки зберігаються кнопкою «Зберегти»; тейки можна перегенерувати для A/B.</p>
+    <div class="line-list">
+      {% for line in lines %}
+      <div class="line-card {% if line.selected %}selected{% endif %}">
+        <div class="line-head">
+          <button class="link-btn" hx-post="/ui/studio/line/select"
+                  hx-vals='{"id": "{{ line.id }}"}'
+                  hx-target="#studio-root" hx-swap="outerHTML">#{{ line.id }}</button>
+          {% if !line.role.is_empty() %}<span class="role-badge">{{ line.role }}</span>{% endif %}
+          <span class="muted">тейків: {{ line.take_count }}</span>
+          {% if let Some(take) = line.active_take %}
+          <audio controls preload="none" src="/ui/audio/{{ take }}"></audio>
+          {% endif %}
+        </div>
+        <form class="line-form" hx-post="/ui/studio/line/save" hx-target="#studio-root" hx-swap="outerHTML">
+          <input type="hidden" name="id" value="{{ line.id }}">
+          <textarea name="text" rows="2">{{ line.text }}</textarea>
+          <div class="line-controls">
+            <select name="role">
+              {% for (value, label, selected) in line.role_options %}
+              <option value="{{ value }}" {% if selected %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <select name="voice">
+              <option value="" {% if line.voice.is_empty() %}selected{% endif %}>(роль/проєкт)</option>
+              {% for v in voices %}
+              <option value="{{ v }}" {% if line.voice.as_str() == v.as_str() %}selected{% endif %}>{{ v }}</option>
+              {% endfor %}
+            </select>
+            <input name="style" value="{{ line.style }}" placeholder="емоція, напр. радість:0.8" title="Мікс стилів">
+            <input name="speed" type="number" min="0.25" max="4" step="0.05" value="{{ line.speed }}" title="Швидкість">
+            <button type="submit">Зберегти</button>
+          </div>
+        </form>
+        <button class="link-btn"
+                hx-post="/ui/studio/line/render"
+                hx-vals='{"id": "{{ line.id }}"}'
+                hx-target="#studio-root" hx-swap="outerHTML">Синтезувати тейк</button>
+      </div>
+      {% else %}
+      <p class="muted">Імпортуйте текст, щоб побачити репліки.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- Панель 3: інспектор, словник, експорт -->
+  <aside class="studio-panel">
+    <h3>Інспектор і експорт</h3>
+    {% if let Some(sel) = selected_line %}
+    <div class="inspector">
+      <h4>Репліка #{{ sel.id }}</h4>
+      <p>{{ sel.text }}</p>
+      <p class="muted">голос: {% if sel.voice.is_empty() %}роль/проєкт{% else %}{{ sel.voice }}{% endif %} · стиль: {% if sel.style.is_empty() %}нейтральна{% else %}{{ sel.style }}{% endif %} · швидкість: {{ sel.speed }}×</p>
+      {% if let Some(take) = sel.active_take %}
+      <audio controls preload="none" src="/ui/audio/{{ take }}"></audio>
+      {% endif %}
+      <button hx-post="/ui/studio/line/render" hx-vals='{"id": "{{ sel.id }}"}'
+              hx-target="#studio-root" hx-swap="outerHTML">Перегенерувати (новий тейк)</button>
+    </div>
+    {% else %}
+    <p class="muted">Виберіть репліку в стрічці, щоб побачити інспектор.</p>
+    {% endif %}
+
+    <form class="stack" hx-post="/ui/studio/line/save" hx-target="#studio-root" hx-swap="outerHTML">
+      <input type="hidden" name="id" value="0">
+      <input type="hidden" name="text" value="">
+      <label for="stress-word">«У словник»: слово + індекс наголошеного символу (від 0)</label>
+      <div class="row">
+        <input id="stress-word" name="add_stress_word" placeholder="замок" required>
+        <input name="stress_pos" type="number" min="0" value="3" title="індекс наголошеного символу; для «замок» це 3 (о)">
+      </div>
+      <button type="submit">Додати наголос у stress_user.txt</button>
+    </form>
+
+    <h4>Глава та експорт</h4>
+    <div class="stack">
+      <button class="primary" hx-post="/ui/studio/chapter/render"
+              hx-target="#studio-root" hx-swap="outerHTML">Зібрати главу (з прогресом SSE)</button>
+      {% if let Some(audio) = chapter_audio %}
+      <audio controls preload="none" src="/ui/audio/{{ audio }}"></audio>
+      {% endif %}
+      <button hx-post="/ui/studio/save" hx-target="#studio-root" hx-swap="outerHTML">Зберегти .speechproj</button>
+      <div class="row">
+        {% for (fmt, label) in formats %}
+        <button hx-post="/ui/studio/export" hx-vals='{"format": "{{ fmt }}"}'
+                hx-target="#studio-root" hx-swap="outerHTML">{{ label }}</button>
+        {% endfor %}
+      </div>
+      {% if let Some(ex) = last_export %}
+      <a class="primary-btn" href="/ui/studio/download/{{ ex.id }}" download="{{ ex.filename }}">Завантажити {{ ex.filename }}</a>
+      {% endif %}
+    </div>
+
+    <h4>Словник наголосів</h4>
+    {% include "partials/stress_user.html" %}
+
+    <h4>Атрибуція (CC BY 4.0)</h4>
+    <textarea id="attribution" rows="3" readonly>{{ attribution }}</textarea>
+    <button onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('attribution').value)">Копіювати атрибуцію</button>
+  </aside>
+</div>

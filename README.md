@@ -12,12 +12,13 @@
 - реалізовано Rust-only пайплайн і headless сервер: `lilstudio-text`, `lilstudio-stress`, `lilstudio-normalizer`, `lilstudio-infer`, `lilstudio-audio`, `lilstudio-pipeline`, `lilstudio-server`.
 - реалізовано веб-студію `Axum + Askama + htmx` з вбудованими ассетами (без Node/CDN): форма синтезу з вибором голосу/емоції/швидкості/тону, відтворення WAV та редактор `stress_user.txt`.
 - реалізовано ядро `.speechproj` і рендер глав (`lilstudio-core`) та експорт (`lilstudio-export`: M4B/MP3/OGG/FLAC + SRT/VTT/ASS), перевірені живим smoke з реальними ONNX-моделями.
+- розширено веб-студію до трипанельного редактора проєкту (`/ui/studio`): імпорт тексту й `.speechproj`, глави, ролі → голоси, репліки з A/B тейками та міксом емоцій, словник наголосів («у словник»), SSE-прогрес рендеру (`/ui/studio/events`), збірка глави (пауза 80 мс, пік 0.99), експорт WAV/MP3/OGG/FLAC/M4B, збереження `.speechproj` (`--projects-dir`) і блок атрибуції CC BY 4.0.
 
 - проведено Back-ASR PoC на `sherpa-onnx` (опційний `lilstudio-asr`, feature `sherpa`): українська модель `ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8` (MIT, 214 MB), 8/8 TTS→ASR кейсів з CER/WER 0.000, RTF 0.285, peak RSS ~268 MB; `TinyASR` не потрібен. Детально: [docs/asr-poc-report.md](docs/asr-poc-report.md).
 
 - реалізовано нативний desktop-клієнт `egui` (`crates/lilstudio-desktop`) із вбудованим локальним `lilstudio-server` на вільному порту `127.0.0.1:0` за замовчуванням; вибір голосу/емоції/швидкості, збереження WAV та `--remote-url`.
 
-Далі — Android (proxy MVP та ONNX Runtime Mobile), підключення ASR до QC-панелі, розширення веб-студії (SSE прогрес, `.speechproj`/ролі/тейки).
+Далі — Android (proxy MVP та ONNX Runtime Mobile), підключення ASR до QC-панелі веб-студії.
 
 Архітектурні рішення та критерії приймання:
 - [plan-rozrobky-tts-v2.md](plan-rozrobky-tts-v2.md) — дорожня карта
@@ -55,7 +56,7 @@ curl -X POST http://127.0.0.1:8010/v1/audio/speech \
   --output out.wav
 ```
 
-Endpoints: `GET /` (веб-студія), `/static/*`, `/ui/synthesize`, `/ui/audio/{id}`, `PUT /ui/stress-user`, `GET /healthz`, `GET /api/voices`, `GET /api/model`, `GET|PUT /api/stress-user`, `POST /v1/audio/speech` (поля `input`, `voice`, `speed`, `style`, `style_strength`, `response_format`). Docker: `docker compose -f deploy/docker-compose.yml up --build`.
+Endpoints: `GET /` (синтез), `GET /ui/studio` (редактор проєкту), `/static/*`, `/ui/synthesize`, `/ui/audio/{id}`, `PUT /ui/stress-user`, `/ui/studio/{import,chapter,role,line/*,chapter/render,export,download/{id},save,events}`, `GET /healthz`, `GET /api/voices`, `GET /api/model`, `GET|PUT /api/stress-user`, `POST /v1/audio/speech` (поля `input`, `voice`, `speed`, `style`, `style_strength`, `response_format`). Docker: `docker compose -f deploy/docker-compose.yml up --build`.
 
 Нативний desktop-клієнт (окремий workspace через важкий GUI-стек `eframe`; без WebKit/Node/Python):
 
@@ -71,7 +72,7 @@ cargo run --release -- --remote-url http://127.0.0.1:8010
 ```bash
 LILSTUDIO_MODELS_DIR=/root/liltts-service/models \
 LILSTUDIO_STRESS_TRIE=/root/liltts-service/.venv/lib/python3.13/site-packages/ukrainian_word_stress/data/stress.trie \
-cargo test -p lilstudio-core --test live_chapter_render -- --nocapture
+cargo test --workspace -- --test-threads=1
 ```
 
 Ліцензія коду форку: MIT (див. [LICENSE](LICENSE)). Походження й атрибуція всіх компонентів: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

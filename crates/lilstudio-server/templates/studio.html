@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}LilStudio — редактор проєкту{% endblock %}
+
+{% block content %}
+<section class="progress-strip" id="studio-progress">
+  <span id="progress-text">Готовий до роботи</span>
+  <progress id="progress-bar" value="0" max="1"></progress>
+</section>
+<script>
+(function () {
+  var bar = document.getElementById('progress-bar');
+  var text = document.getElementById('progress-text');
+  var es = new EventSource('/ui/studio/events');
+  es.onmessage = function (e) {
+    try {
+      var d = JSON.parse(e.data);
+      text.textContent = d.step;
+      bar.max = Math.max(1, d.total || 1);
+      bar.value = d.done || 0;
+    } catch (err) {}
+  };
+})();
+</script>
+
+<div id="studio-root">{{ body_html|safe }}</div>
+{% endblock %}

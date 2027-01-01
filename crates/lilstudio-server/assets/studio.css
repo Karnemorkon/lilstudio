@@ -53,11 +53,13 @@ code { background: #232a38; padding: 1px 5px; border-radius: 4px; }
 
 label { display: block; font-weight: 600; font-size: 13px; margin: 12px 0 6px; }
 label small { font-weight: 400; color: var(--muted); }
-textarea, select, input[type="range"] {
-  width: 100%; background: #121720; color: var(--text);
+textarea, select, input[type="range"], input:not([type="hidden"]) {
+  background: #121720; color: var(--text);
   border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font: inherit;
 }
-textarea { resize: vertical; font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 13px; }
+select, input:not([type="hidden"]):not([type="range"]) { width: 100%; }
+input[type="range"] { width: 100%; }
+textarea { width: 100%; resize: vertical; font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 13px; }
 select { cursor: pointer; }
 input[type="range"] { padding: 4px 0; accent-color: var(--accent); }
 .row { display: flex; gap: 16px; flex-wrap: wrap; }
@@ -87,3 +89,45 @@ audio { width: 100%; margin: 6px 0 12px; }
   background: #2b171c; border: 1px solid #6e3038;
 }
 .footer { border-top: 1px solid var(--border); padding: 16px 24px; text-align: center; color: var(--muted); font-size: 12px; }
+
+/* Трипанельний редактор проєкту */
+.progress-strip {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 16px; padding: 9px 14px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px; font-size: 13px;
+}
+.progress-strip progress { flex: 1; height: 8px; accent-color: var(--accent); }
+.studio-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.studio-head h2 { margin: 0; font-size: 20px; }
+.status-line { color: var(--ok); font-size: 13px; }
+.error-line { color: var(--err); background: #2b171c; border: 1px solid #6e3038; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.studio-grid { display: grid; grid-template-columns: minmax(250px, 0.85fr) minmax(360px, 1.4fr) minmax(270px, 0.95fr); gap: 16px; align-items: start; }
+@media (max-width: 1150px) { .studio-grid { grid-template-columns: 1fr; } }
+.studio-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.studio-panel h3 { margin: 0 0 10px; font-size: 16px; color: var(--accent); }
+.studio-panel h4 { margin: 16px 0 8px; font-size: 14px; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.stack label { margin: 4px 0 0; }
+.chapter-list, .role-list, .line-list { display: flex; flex-direction: column; gap: 6px; }
+.chapter-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;
+  text-align: left; background: #121720; color: var(--text); border: 1px solid var(--border);
+}
+.chapter-item.active { border-color: var(--accent); }
+.chapter-item small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.role-row { display: flex; align-items: center; gap: 8px; background: #121720; border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; }
+.role-name { flex: 0 0 auto; font-weight: 600; font-size: 13px; }
+.role-row select { flex: 1; padding: 5px 7px; }
+.line-card { background: #121720; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.line-card.selected { border-color: var(--accent); }
+.line-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.line-head audio { width: 180px; margin: 0 0 0 auto; height: 30px; }
+.role-badge { padding: 1px 8px; border-radius: 999px; background: #2a3142; color: var(--accent); font-size: 12px; }
+.line-form textarea { min-height: 48px; }
+.line-controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.line-controls select, .line-controls input { width: auto; flex: 1 1 110px; padding: 6px 8px; font-size: 13px; }
+.line-controls button, .link-btn { background: #2b3344; color: var(--text); font-size: 12px; padding: 6px 10px; }
+.link-btn { border: 1px solid var(--border); }
+.inspector { padding: 8px 10px; background: #121720; border: 1px solid var(--border); border-radius: 8px; }
+.inspector h4 { margin: 0 0 6px; color: var(--accent); }
+.primary-btn { display: inline-block; background: var(--accent); color: #16120a; padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 13px; }
+button:disabled { opacity: 0.5; cursor: default; }

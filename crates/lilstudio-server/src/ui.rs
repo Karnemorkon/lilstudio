@@ -132,7 +132,7 @@ pub async fn ui_index(State(state): State<AppState>) -> IndexTemplate {
     }
 }
 
-fn style_label(style: &str) -> String {
+pub(crate) fn style_label(style: &str) -> String {
     let labels = [
         ("excited", "захват"), ("angry", "злість"), ("happy", "радість"),
         ("annoyed", "роздратування"), ("sad", "сум"), ("surprised", "подив"),
@@ -204,7 +204,8 @@ pub async fn ui_synthesize(
     let result = tokio::task::spawn_blocking(move || {
         let p = pipeline.lock().unwrap_or_else(|e| e.into_inner());
         let wav = p.synthesize_wav(&text, &opts)?;
-        let seconds = (wav.len().saturating_sub(44)) as f32 / 48000.0;
+        let seconds = (wav.len().saturating_sub(44)) as f32
+            / (state.model.sample_rate as f32 * 2.0);
         let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
         let id = c.insert(wav);
         Ok::<_, anyhow::Error>((id, seconds))
@@ -233,7 +234,7 @@ pub async fn ui_synthesize(
 }
 
 /// Повернути список `(назва стилю, індекс у StyleMix)` у порядку `model.json::styles`.
-fn styles_for_ui(len: usize) -> Vec<(String, usize)> {
+pub(crate) fn styles_for_ui(len: usize) -> Vec<(String, usize)> {
     // Порядок стилів фіксований контрактом model.json; індекси збігаються з StyleMix.
     const ORDER: &[&str] = &[
         "excited", "angry", "happy", "annoyed", "sad", "surprised",
