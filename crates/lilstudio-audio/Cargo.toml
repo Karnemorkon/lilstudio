@@ -1,0 +1,11 @@
+[package]
+name = "lilstudio-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "WAV/PCM helpers for LilStudio TTS (mono 24 kHz)"
+
+[dependencies]
+anyhow.workspace = true
