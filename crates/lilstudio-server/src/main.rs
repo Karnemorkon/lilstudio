@@ -1,10 +1,10 @@
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use anyhow::Context;
+use anyhow::{Context, Result};
 use axum::{
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -14,7 +14,7 @@ use clap::Parser;
 use lilstudio_pipeline::{Pipeline, SynthOptions};
 use serde::{Deserialize, Serialize};
 use tower_http::cors::{Any, CorsLayer};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 #[derive(Parser, Debug)]
 #[command(name = "lilstudio-server", version, about = "Minimal LilStudio TTS server")]
@@ -23,9 +23,13 @@ struct Args {
     #[arg(long, env = "LILSTUDIO_HTTP_ADDR", default_value = "127.0.0.1:8010")]
     http_addr: SocketAddr,
 
+    /// Root models dir (auto-discovery: liltts/, lilstressor-uk/, lilnormalizer-uk/onnx, stress.trie)
+    #[arg(long, env = "LILSTUDIO_MODELS_DIR")]
+    models_dir: Option<PathBuf>,
+
     /// Directory containing liltts model files (model.onnx + model.json)
     #[arg(long, env = "LILSTUDIO_TTS_DIR")]
-    tts_dir: PathBuf,
+    tts_dir: Option<PathBuf>,
 
     /// Directory containing lilnormalizer-uk ONNX files (config.json + *.onnx)
     #[arg(long, env = "LILSTUDIO_NORMALIZER_DIR")]
@@ -47,6 +51,10 @@ struct Args {
     #[arg(long, env = "LILSTUDIO_MAX_CHARS", default_value_t = 2000)]
     max_chars: usize,
 
+    /// Max request body bytes
+    #[arg(long, env = "LILSTUDIO_MAX_BODY_BYTES", default_value_t = 262144)]
+    max_body_bytes: usize,
+
     /// ONNX intra-op threads
     #[arg(long, env = "LILSTUDIO_THREADS", default_value_t = 4)]
     threads: i16,
@@ -57,6 +65,7 @@ struct AppState {
     pipeline: Arc<Mutex<Pipeline>>,
     default_voice: String,
     max_chars: usize,
+    model: ModelInfo,
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,6 +93,28 @@ struct HealthOut {
     engine: &'static str,
     voices: usize,
     sample_rate: u32,
+    model: ModelInfo,
+}
+
+#[derive(Serialize, Clone)]
+struct ModelInfo {
+    tts_dir: String,
+    normalizer: bool,
+    stressor: bool,
+    trie: bool,
+    stress_user: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct StressUserPayload {
+    text: String,
+}
+
+#[derive(Serialize)]
+struct StressUserOut {
+    path: Option<String>,
+    entries: usize,
+    text: String,
 }
 
 #[tokio::main]
@@ -96,34 +127,60 @@ async fn main() -> anyhow::Result<()> {
         .init();
     let args = Args::parse();
 
+    let resolved = resolve_paths(&args)?;
+    info!(
+        tts_dir = %resolved.tts_dir.display(),
+        normalizer = ?resolved.normalizer_dir,
+        stressor = ?resolved.stressor_dir,
+        trie = ?resolved.stress_trie,
+        stress_user = ?args.stress_user,
+        "resolved model paths"
+    );
+
     info!("loading models...");
     let mut pipeline = Pipeline::open(
-        &args.tts_dir,
-        args.normalizer_dir.as_ref(),
-        args.stressor_dir.as_ref(),
-        args.stress_trie.as_ref(),
+        &resolved.tts_dir,
+        resolved.normalizer_dir.as_ref(),
+        resolved.stressor_dir.as_ref(),
+        resolved.stress_trie.as_ref(),
         args.threads,
     )
     .context("failed to load pipeline")?;
     if let Some(path) = &args.stress_user {
-        pipeline.load_stress_user(path).with_context(|| format!("load stress_user {}", path.display()))?;
-        info!(path = %path.display(), "loaded stress_user");
+        if path.exists() {
+            pipeline.load_stress_user(path).with_context(|| format!("load stress_user {}", path.display()))?;
+            info!(path = %path.display(), "loaded stress_user");
+        } else {
+            warn!(path = %path.display(), "stress_user file does not exist yet; will be created on PUT");
+        }
     }
     let voices = pipeline.tts().meta.voices.clone();
     let sample_rate = pipeline.tts().meta.sample_rate;
     let default_voice = voices.first().cloned().unwrap_or_else(|| "Siren".into());
     info!(voices = voices.len(), sample_rate, default_voice = %default_voice, "pipeline ready");
 
+    let model_info = ModelInfo {
+        tts_dir: resolved.tts_dir.display().to_string(),
+        normalizer: resolved.normalizer_dir.is_some(),
+        stressor: resolved.stressor_dir.is_some(),
+        trie: resolved.stress_trie.is_some(),
+        stress_user: args.stress_user.as_ref().map(|p| p.display().to_string()),
+    };
+
     let state = AppState {
         pipeline: Arc::new(Mutex::new(pipeline)),
         default_voice: default_voice.clone(),
         max_chars: args.max_chars,
+        model: model_info.clone(),
     };
 
     let app = Router::new()
         .route("/healthz", get(healthz))
         .route("/api/voices", get(list_voices))
+        .route("/api/model", get(api_model))
+        .route("/api/stress-user", get(get_stress_user).put(put_stress_user))
         .route("/v1/audio/speech", post(speech))
+        .layer(DefaultBodyLimit::max(args.max_body_bytes))
         .layer(
             CorsLayer::new()
                 .allow_origin(Any)
@@ -148,7 +205,12 @@ async fn healthz(State(state): State<AppState>) -> Json<HealthOut> {
         engine: "lilstudio-onnx",
         voices,
         sample_rate,
+        model: state.model,
     })
+}
+
+async fn api_model(State(state): State<AppState>) -> Json<ModelInfo> {
+    Json(state.model)
 }
 
 async fn list_voices(State(state): State<AppState>) -> Json<serde_json::Value> {
@@ -160,33 +222,36 @@ async fn list_voices(State(state): State<AppState>) -> Json<serde_json::Value> {
 }
 
 async fn speech(State(state): State<AppState>, Json(inp): Json<SpeechIn>) -> Response {
-    let mut text = inp.input.trim().to_string();
+    let text = inp.input.trim().to_string();
     if text.is_empty() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"error":"empty input"})),
-        )
-            .into_response();
+        return bad_request("empty input");
     }
-    if state.max_chars > 0 && text.chars().count() > state.max_chars {
-        text = text.chars().take(state.max_chars).collect();
+    let chars = text.chars().count();
+    if state.max_chars > 0 && chars > state.max_chars {
+        return bad_request(&format!("input too long: {chars} chars > max {}", state.max_chars));
     }
     if inp.response_format != "wav" {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"error":"only response_format=wav is supported"})),
-        )
-            .into_response();
+        return bad_request("only response_format=wav is supported");
     }
+    let requested_voice = inp.voice.clone();
     let voice = inp.voice.unwrap_or_else(|| state.default_voice.clone());
     let speed = if inp.speed.is_finite() && inp.speed > 0.0 { inp.speed } else { 1.0 };
-    let opts = SynthOptions {
-        voice,
-        speed: speed.clamp(0.25, 4.0),
-        ..SynthOptions::default()
-    };
+    if !(0.25..=4.0).contains(&speed) {
+        return bad_request("speed must be within [0.25, 4.0]");
+    }
 
     let pipeline = state.pipeline.clone();
+    let known_voices = {
+        let p = pipeline.lock().unwrap_or_else(|e| e.into_inner());
+        p.tts().meta.voices.clone()
+    };
+    if let Some(v) = &requested_voice {
+        if !known_voices.iter().any(|x| x == v) {
+            return bad_request(&format!("unknown voice `{v}`"));
+        }
+    }
+
+    let opts = SynthOptions { voice, speed, ..SynthOptions::default() };
     let result = tokio::task::spawn_blocking(move || {
         let p = pipeline.lock().unwrap_or_else(|e| e.into_inner());
         p.synthesize_wav(&text, &opts)
@@ -194,27 +259,167 @@ async fn speech(State(state): State<AppState>, Json(inp): Json<SpeechIn>) -> Res
     .await;
 
     match result {
-        Ok(Ok(wav)) => (
-            StatusCode::OK,
-            [(header::CONTENT_TYPE, "audio/wav")],
-            wav,
-        )
-            .into_response(),
+        Ok(Ok(wav)) => (StatusCode::OK, [(header::CONTENT_TYPE, "audio/wav")], wav).into_response(),
         Ok(Err(e)) => {
-            error!(error = %e, "synthesis failed");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({"error":"synthesis failed", "detail": e.to_string()})),
-            )
-                .into_response()
+            let msg = e.to_string();
+            error!(error = %msg, "synthesis failed");
+            let status = if msg.contains("empty") || msg.contains("speed") || msg.contains("unknown voice") || msg.contains("invalid speed markup") {
+                StatusCode::BAD_REQUEST
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            };
+            (status, Json(serde_json::json!({"error":"synthesis failed", "detail": msg}))).into_response()
         }
         Err(e) => {
             error!(error = %e, "synthesis task panicked");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({"error":"internal error"})),
-            )
-                .into_response()
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error":"internal error"}))).into_response()
         }
     }
+}
+
+async fn get_stress_user(State(state): State<AppState>) -> Response {
+    let (entries, text) = {
+        let p = state.pipeline.lock().unwrap_or_else(|e| e.into_inner());
+        (p.stress_user_len(), p.stress_user_text())
+    };
+    (
+        StatusCode::OK,
+        Json(StressUserOut { path: state.model.stress_user.clone(), entries, text }),
+    )
+        .into_response()
+}
+
+async fn put_stress_user(State(state): State<AppState>, Json(inp): Json<StressUserPayload>) -> Response {
+    let Some(path_str) = state.model.stress_user.clone() else {
+        return bad_request("stress_user path is not configured (--stress-user / LILSTUDIO_STRESS_USER)");
+    };
+    let path = PathBuf::from(&path_str);
+    if let Err(msg) = validate_stress_user_text(&inp.text) {
+        return bad_request(msg);
+    }
+    let user = lilstudio_pipeline::StressUser::from_str(&inp.text);
+    let text = user.to_file_text();
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                return internal_error("failed to create stress_user directory", &e.to_string());
+            }
+        }
+    }
+    // Атомарний запис, щоб паралельний синтез не бачив частковий файл.
+    let tmp = path.with_extension("txt.tmp");
+    if let Err(e) = std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)) {
+        return internal_error("failed to write stress_user", &e.to_string());
+    }
+    let entries = user.len();
+    {
+        let mut p = state.pipeline.lock().unwrap_or_else(|e| e.into_inner());
+        p.set_stress_user(user);
+    }
+    (
+        StatusCode::OK,
+        Json(StressUserOut { path: Some(path_str), entries, text }),
+    )
+        .into_response()
+}
+
+/// Повернути помилку, якщо рядок виглядає як запис наголосу, але не містить мітки.
+fn validate_stress_user_text(text: &str) -> std::result::Result<(), &'static str> {
+    if text.len() > 1_000_000 {
+        return Err("stress_user text too large (max 1 MB)");
+    }
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let raw = line.split('#').next().unwrap_or(line).trim();
+        if raw.chars().count() > 128 {
+            return Err("invalid stress_user line: word too long (max 128 chars)");
+        }
+        if !raw.contains('+')
+            && !raw.contains('\u{0301}')
+            && !raw.contains('´')
+            && !raw.contains('ˈ')
+        {
+            return Err("invalid stress_user line: missing stress mark (expected `ка+ва`)");
+        }
+    }
+    Ok(())
+}
+
+fn internal_error(error: &str, detail: &str) -> Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(serde_json::json!({ "error": error, "detail": detail })),
+    )
+        .into_response()
+}
+
+fn bad_request(msg: &str) -> Response {
+    (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": msg}))).into_response()
+}
+
+
+struct ResolvedPaths {
+    tts_dir: PathBuf,
+    normalizer_dir: Option<PathBuf>,
+    stressor_dir: Option<PathBuf>,
+    stress_trie: Option<PathBuf>,
+}
+
+fn resolve_paths(args: &Args) -> Result<ResolvedPaths> {
+    let models = args.models_dir.clone();
+    let tts_dir = args.tts_dir.clone()
+        .or_else(|| models.as_ref().map(|m| pick_existing(m, &["liltts", "tts", "."])))
+        .context("provide --tts-dir or --models-dir")?;
+    if !tts_dir.join("model.onnx").is_file() {
+        anyhow::bail!("TTS dir {} does not contain model.onnx", tts_dir.display());
+    }
+    let normalizer_dir = args.normalizer_dir.clone().or_else(|| {
+        models.as_ref().and_then(|m| pick_existing_opt(m, &["lilnormalizer-uk/onnx", "lilnormalizer-uk", "normalizer/onnx", "normalizer"]))
+    });
+    let stressor_dir = args.stressor_dir.clone().or_else(|| {
+        models.as_ref().and_then(|m| pick_existing_opt(m, &["lilstressor-uk", "stressor"]))
+    });
+    let stress_trie = args.stress_trie.clone().or_else(|| {
+        models.as_ref().and_then(|m| pick_existing_file_opt(m, &["stress.trie", "ukrainian_word_stress/data/stress.trie"]))
+    }).or_else(find_system_stress_trie);
+    Ok(ResolvedPaths { tts_dir, normalizer_dir, stressor_dir, stress_trie })
+}
+
+fn pick_existing(root: &Path, candidates: &[&str]) -> PathBuf {
+    for c in candidates {
+        let p = if *c == "." { root.to_path_buf() } else { root.join(c) };
+        if p.exists() { return p; }
+    }
+    root.to_path_buf()
+}
+
+fn pick_existing_opt(root: &Path, candidates: &[&str]) -> Option<PathBuf> {
+    for c in candidates {
+        let p = root.join(c);
+        if p.exists() { return Some(p); }
+    }
+    None
+}
+
+fn pick_existing_file_opt(root: &Path, candidates: &[&str]) -> Option<PathBuf> {
+    for c in candidates {
+        let p = root.join(c);
+        if p.is_file() { return Some(p); }
+    }
+    None
+}
+
+fn find_system_stress_trie() -> Option<PathBuf> {
+    let candidates = [
+        "/usr/share/ukrainian-word-stress/stress.trie",
+        "/usr/local/share/ukrainian-word-stress/stress.trie",
+    ];
+    for c in candidates {
+        let p = PathBuf::from(c);
+        if p.is_file() { return Some(p); }
+    }
+    None
 }

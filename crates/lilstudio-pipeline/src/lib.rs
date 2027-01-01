@@ -16,7 +16,8 @@ use lilstudio_stress::{stress_text, OnnxStressor, StressTrie};
 use lilstudio_text::frontend::{parse_speed_tags, strip_unsupported_markup};
 use lilstudio_text::g2p::phonemize;
 use lilstudio_text::normalize::normalize;
-use lilstudio_text::stress_dict::{apply_manual_marks, StressUser};
+use lilstudio_text::stress_dict::apply_manual_marks;
+pub use lilstudio_text::stress_dict::StressUser;
 
 #[derive(Debug, Clone)]
 pub struct SynthOptions {
@@ -124,6 +125,16 @@ impl Pipeline {
         let u = StressUser::from_file(path.as_ref())?;
         self.stress_user = u;
         Ok(())
+    }
+
+    /// Поточний вміст користувацького словника наголосів (канонічний формат файлу).
+    pub fn stress_user_text(&self) -> String {
+        self.stress_user.to_file_text()
+    }
+
+    /// Кількість записів у користувацькому словнику наголосів.
+    pub fn stress_user_len(&self) -> usize {
+        self.stress_user.len()
     }
 
     /// Синтезувати текст у float32 PCM (mono 24 kHz).
