@@ -1243,6 +1243,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "lilstudio-infer"
+version = "0.19.0"
+dependencies = [
+ "anyhow",
+ "ndarray",
+ "ort",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "lilstudio-normalizer"
+version = "0.19.0"
+dependencies = [
+ "anyhow",
+ "fancy-regex",
+ "ndarray",
+ "ort",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lilstudio-stress"
+version = "0.19.0"
+dependencies = [
+ "anyhow",
+ "lilstudio-text",
+ "ndarray",
+ "ort",
+ "rsmarisa 1.0.0",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "lilstudio-text"
+version = "0.19.0"
+dependencies = [
+ "anyhow",
+ "fancy-regex",
+ "lilstudio-infer",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1900,6 +1950,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsmarisa"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87037ae49b03fc16b1b1ee49ff14ed27850563da4e31b3e2548ce942844607e9"
+dependencies = [
+ "clap",
+ "memmap2",
+]
+
+[[package]]
 name = "rubato"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2381,7 +2441,7 @@ dependencies = [
  "pdf-extract",
  "quick-xml",
  "regex",
- "rsmarisa",
+ "rsmarisa 0.4.2",
  "serde_json",
  "thiserror 2.0.21",
  "tracing",

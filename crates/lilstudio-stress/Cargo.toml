@@ -1,0 +1,19 @@
+[package]
+name = "lilstudio-stress"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "lilstressor-uk ONNX stress + stress.trie dictionary fallback (pure Rust runtime)"
+
+[dependencies]
+lilstudio-text = { path = "../lilstudio-text" }
+
+anyhow.workspace = true
+ndarray.workspace = true
+rsmarisa = "1.0.0"
+ort.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

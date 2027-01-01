@@ -1,6 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/lilstudio-infer",
+    "crates/lilstudio-normalizer",
+    "crates/lilstudio-stress",
+    "crates/lilstudio-text",
     "crates/speech-core",
     "crates/speech-text",
     "crates/speech-inference",
