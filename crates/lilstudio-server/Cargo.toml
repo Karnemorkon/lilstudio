@@ -7,6 +7,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Minimal headless LilStudio TTS HTTP server (POST /v1/audio/speech)"
 
+[features]
+default = []
+# Увімкнути офлайн Back-ASR QC через sherpa-onnx (ваги завантажуються окремо).
+sherpa = ["dep:lilstudio-asr", "lilstudio-asr/sherpa"]
+
 [dependencies]
 anyhow.workspace = true
 askama = "0.16"
@@ -15,6 +20,7 @@ axum = { version = "0.8", features = ["json", "form"] }
 clap = { version = "4", features = ["derive", "env"] }
 futures-util = "0.3"
 hound.workspace = true
+lilstudio-asr = { path = "../lilstudio-asr", optional = true }
 lilstudio-audio = { path = "../lilstudio-audio" }
 lilstudio-core = { path = "../lilstudio-core" }
 lilstudio-export = { path = "../lilstudio-export" }

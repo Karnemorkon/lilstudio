@@ -3,7 +3,10 @@
     <h2>{{ title }}</h2>
     <small class="muted">проєкт {{ project_id }}</small>
   </div>
-  <span class="status-line">{{ status }}</span>
+  <div class="head-right">
+    <span class="qc-badge">{{ qc_status }}</span>
+    <span class="status-line">{{ status }}</span>
+  </div>
 </div>
 {% if !error.is_empty() %}<p class="error-line">{{ error }}</p>{% endif %}
 
@@ -114,7 +117,23 @@
       {% endif %}
       <button hx-post="/ui/studio/line/render" hx-vals='{"id": "{{ sel.id }}"}'
               hx-target="#studio-root" hx-swap="outerHTML">Перегенерувати (новий тейк)</button>
+      {% if asr_available %}
+      <label class="qc-toggle"><input type="checkbox" name="enabled" value="1" {% if qc_enabled %}checked{% endif %}
+             hx-post="/ui/studio/qc-toggle" hx-target="#studio-root" hx-swap="outerHTML"> ASR QC</label>
+      {% endif %}
+      {% if asr_available && qc_enabled && sel.active_take.is_some() %}
+      <button hx-post="/ui/studio/qc" hx-vals='{"id": "{{ sel.id }}"}'
+              hx-target="#studio-root" hx-swap="outerHTML" title="Розпізнати тейк і порівняти з текстом репліки (опційно)">QC: розпізнати (ASR)</button>
+      {% endif %}
     </div>
+    {% if let Some(qc) = qc_result %}
+    <div class="qc-box">
+      <b>ASR QC · CER {{ qc.cer_label }} · WER {{ qc.wer_label }}</b>
+      <p class="muted">еталон: {{ qc.reference }}</p>
+      <p>розпізнано: {{ qc.text }}</p>
+      <small class="muted">{{ qc.audio_label }} с аудіо · RTF {{ qc.rtf_label }}</small>
+    </div>
+    {% endif %}
     {% else %}
     <p class="muted">Виберіть репліку в стрічці, щоб побачити інспектор.</p>
     {% endif %}

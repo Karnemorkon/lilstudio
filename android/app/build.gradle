@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.morkon.lilstudio.tts'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.morkon.lilstudio.tts'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0-proxy'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildFeatures {
+        viewBinding false
+    }
+}
+
+dependencies {
+    // Без Kotlin/React/WebKit/Python: лише Android SDK + JDK HttpURLConnection.
+}

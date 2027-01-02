@@ -1,0 +1,10 @@
+package android.speech.tts;
+public abstract class SynthesisCallback {
+    public abstract int start(int sampleRateInHz, int audioFormat, int channelCount);
+    public abstract int audioAvailable(byte[] buffer, int offset, int length);
+    public abstract int done();
+    public abstract void error(int errorCode);
+    public abstract int getMaxBufferSize();
+    public abstract boolean hasStarted();
+    public abstract boolean hasFinished();
+}

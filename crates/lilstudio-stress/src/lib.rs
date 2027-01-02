@@ -1,8 +1,9 @@
 //! Український наголос: `lilstressor-uk` (ONNX, v22) + словник `stress.trie` (MARISA).
 //!
-//! Жодного Python у рантаймі. Порядок: нейронний стресор для контекстних омографів,
-//! потім лексикон `stress.trie` для слів поза словником/при збігу, потім користувацький
-//! словник наголосів (`stress_user.txt`).
+//! Жодного Python у рантаймі. Порядок: нейронний стресор для контекстних омографів
+//! (паритет із референсом `lilstressor.stress`), лексикон `stress.trie` — fallback
+//! для легких/автономних збірок без ONNX, потім користувацький словник
+//! наголосів (`stress_user.txt`) у `lilstudio-pipeline`.
 
 pub mod onnx;
 pub mod trie;
@@ -15,20 +16,17 @@ use anyhow::Result;
 
 /// Визначити наголос у вже вербалізованому тексті.
 ///
-/// Якщо доступний `OnnxStressor`, використовуємо його (він розв'язує омографи за контекстом),
-/// інакше — лексикон `stress.trie` (fallback для легких/автономних збірок).
+/// Якщо доступний `OnnxStressor`, використовуємо лише його: він розв'язує омографи
+/// за контекстом і ставить один `U+0301` після наголошеної голосної. Застосування
+/// `stress.trie` поверх уже позначеного тексту додало б другі наголоси й порушило
+/// паритет із `liltts-service` / HF Space.
 pub fn stress_text(
     text: &str,
     stressor: Option<&OnnxStressor>,
     lexicon: Option<&StressTrie>,
 ) -> Result<String> {
     if let Some(s) = stressor {
-        let stressed = s.stress_text(text)?;
-        // Лексикон може виправити рідкісні слова, які нейромодель пропустила.
-        if let Some(trie) = lexicon {
-            return Ok(trie.apply_missing(&stressed));
-        }
-        return Ok(stressed);
+        return s.stress_text(text);
     }
     if let Some(trie) = lexicon {
         return Ok(trie.apply(text));

@@ -121,7 +121,9 @@ impl StressTrie {
             i += 1;
             let mut has_acute = false;
             while i < n {
-                if is_word_char(chars[i]) {
+                // Знак наголосу всередині слова не має розривати слово: інакше
+                // вже позначене слово виглядає як «без наголосу» і отримує другий знак.
+                if is_word_char(chars[i]) || chars[i] == ACUTE || chars[i] == GRAVE {
                     i += 1;
                 } else if is_apost_or_hyphen(chars[i]) && i + 1 < n && is_word_char(chars[i + 1]) {
                     i += 2;

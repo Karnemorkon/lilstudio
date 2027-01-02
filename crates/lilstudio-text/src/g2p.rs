@@ -348,7 +348,8 @@ pub fn phrase_words(piece: &str) -> Vec<Vec<(String, i64)>> {
             word.to_string()
         };
         let letters: String = word.replace(STRESS, "").replace('\'', "");
-        if !word.chars().any(|c| VOWEL_LETTERS.contains(&c)) && letters.len() > 1 {
+        // Кількість символів, а не байтів: «й» (2 байти UTF-8) — повноцінне слово, не абревіатура.
+        if !word.chars().any(|c| VOWEL_LETTERS.contains(&c)) && letters.chars().count() > 1 {
             // Абревіатури типу ДТП, США: вимовляємо по літерах.
             for c in word.chars() {
                 if let Some((_, name)) = CYRILLIC_LETTER_NAMES.iter().find(|(k, _)| *k == c.to_string()) {
@@ -526,5 +527,15 @@ mod tests {
         assert_eq!(p.ids.len(), p.stress.len());
         assert!(p.ids.iter().all(|&id| (id as usize) < 116));
         assert!(p.stress.contains(&1));
+    }
+
+    #[test]
+    fn single_letter_y_i_sounds_as_j_not_dropped() {
+        // `й` — 2 байти UTF-8, але одне слово: не потрапляє до абревіатур і дає фонему `j`.
+        let words = phrase_words("деˈрева й заˈліˈза,");
+        assert_eq!(words.len(), 3);
+        assert_eq!(words[1], vec![("j".to_string(), 0)]);
+        let p = phonemize("деˈрева й заˈліˈза,", None::<&fn(&str) -> Option<String>>).unwrap();
+        assert!(p.symbols.iter().any(|s| s == "j"), "{:?}", p.symbols);
     }
 }

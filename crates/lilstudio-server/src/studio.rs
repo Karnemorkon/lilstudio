@@ -34,6 +34,43 @@ const MAX_LINES: usize = 300;
 /// Пауза між репліками при збірці глави (мс).
 const LINE_PAUSE_MS: u32 = 80;
 
+/// Офлайн Back-ASR рушій для QC ( feature `sherpa` ).
+#[cfg(feature = "sherpa")]
+pub type AsrEngine = lilstudio_asr::sherpa::SherpaAsr;
+
+/// Результат ASR-перевірки тейка репліки.
+#[derive(Debug, Clone, Serialize)]
+pub struct QcView {
+    pub reference: String,
+    pub text: String,
+    pub cer: f64,
+    pub wer: f64,
+    pub audio_seconds: f64,
+    pub rtf: f64,
+    pub cer_label: String,
+    pub wer_label: String,
+    pub audio_label: String,
+    pub rtf_label: String,
+}
+
+#[cfg(feature = "sherpa")]
+impl QcView {
+    fn new(reference: String, text: String, cer: f64, wer: f64, audio_seconds: f64, rtf: f64) -> Self {
+        Self {
+            reference,
+            text,
+            cer,
+            wer,
+            audio_seconds,
+            rtf,
+            cer_label: format!("{cer:.3}"),
+            wer_label: format!("{wer:.3}"),
+            audio_label: format!("{audio_seconds:.2}"),
+            rtf_label: format!("{rtf:.3}"),
+        }
+    }
+}
+
 /// Одна репліка в редакторі.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StudioLine {
@@ -56,7 +93,7 @@ impl StudioLine {
             role,
             voice: None,
             style: String::new(),
-            speed: 1.0,
+            speed: 0.9,
             takes: Vec::new(),
             active_take: None,
         }
@@ -84,6 +121,9 @@ pub struct Studio {
     pub chapter_takes: Vec<String>,
     /// Завантаження експортованих файлів: (id, ім'я файлу, MIME).
     pub exports: Vec<(String, String, String)>,
+    pub qc_result: Option<QcView>,
+    /// Чи вмикати ASR-QC у UI (за замовчуванням вимкнено; користувач вмикає галочкою).
+    pub qc_enabled: bool,
     pub status: String,
     pub events: broadcast::Sender<String>,
 }
@@ -102,6 +142,8 @@ impl Studio {
             selected: None,
             chapter_takes: Vec::new(),
             exports: Vec::new(),
+            qc_result: None,
+            qc_enabled: false,
             status: "Імпортуйте текст або .speechproj, щоб почати".into(),
             events,
         }
@@ -367,6 +409,10 @@ pub struct StudioBodyTemplate {
     pub su_entries: usize,
     pub su_text: String,
     pub su_status: String,
+    pub qc_status: String,
+    pub qc_result: Option<QcView>,
+    pub asr_available: bool,
+    pub qc_enabled: bool,
     pub formats: Vec<(String, String)>,
 }
 
@@ -465,6 +511,14 @@ fn body_view(state: &AppState, error: String) -> StudioBodyTemplate {
         su_entries,
         su_text,
         su_status: String::new(),
+        qc_status: match &state.model.asr_model {
+            Some(name) if s.qc_enabled => format!("ASR QC: увімкнено ({name})"),
+            Some(name) => format!("ASR QC: доступний, вимкнено ({name})"),
+            None => "ASR QC: недоступний (сервер без sherpa)".into(),
+        },
+        qc_result: s.qc_result.clone(),
+        asr_available: state.model.asr_model.is_some(),
+        qc_enabled: s.qc_enabled,
         formats: ["wav", "mp3", "ogg", "flac", "m4b"]
             .iter()
             .map(|f| (f.to_string(), f.to_uppercase()))
@@ -680,6 +734,26 @@ pub struct SelectForm {
     pub id: u64,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct QcToggleForm {
+    #[serde(default)]
+    pub enabled: Option<String>,
+}
+
+pub async fn studio_qc_toggle(State(state): State<AppState>, Form(form): Form<QcToggleForm>) -> Response {
+    let mut s = state.studio.lock().unwrap_or_else(|e| e.into_inner());
+    s.qc_enabled = form.enabled.as_deref() == Some("1") || form.enabled.as_deref() == Some("on") || form.enabled.as_deref() == Some("true");
+    if s.qc_enabled && state.model.asr_model.is_none() {
+        s.qc_enabled = false;
+        drop(s);
+        return body_error(&state, StatusCode::SERVICE_UNAVAILABLE, "ASR QC недоступний: сервер запущено без --features sherpa / --asr-model-dir");
+    }
+    let status = if s.qc_enabled { "ASR QC увімкнено (опційно)".into() } else { "ASR QC вимкнено".into() };
+    s.status = status;
+    drop(s);
+    body_view(&state, String::new()).into_response()
+}
+
 pub async fn studio_line_select(State(state): State<AppState>, Form(form): Form<SelectForm>) -> Response {
     {
         let mut s = state.studio.lock().unwrap_or_else(|e| e.into_inner());
@@ -696,13 +770,13 @@ pub struct LineSaveForm {
     pub voice: Option<String>,
     #[serde(default)]
     pub style: String,
-    #[serde(default = "one")]
+    #[serde(default = "default_speed")]
     pub speed: f32,
     pub add_stress_word: Option<String>,
     pub stress_pos: Option<usize>,
 }
 
-fn one() -> f32 { 1.0 }
+fn default_speed() -> f32 { 0.9 }
 
 pub async fn studio_line_save(State(state): State<AppState>, Form(form): Form<LineSaveForm>) -> Response {
     // «У словник»: додати слово з ручним наголосом у stress_user.txt.
@@ -1094,6 +1168,82 @@ pub async fn studio_save(State(state): State<AppState>) -> Response {
             view.into_response()
         }
         Err(e) => body_error(&state, StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    }
+}
+
+/// QC обраного тейка через офлайн Back-ASR (`--features sherpa --asr-model-dir ...`).
+pub async fn studio_qc(State(state): State<AppState>, Form(form): Form<SelectForm>) -> Response {
+    #[cfg(feature = "sherpa")]
+    {
+        let enabled = { state.studio.lock().unwrap_or_else(|e| e.into_inner()).qc_enabled };
+        if !enabled {
+            return body_error(&state, StatusCode::BAD_REQUEST, "ASR QC вимкнено: увімкніть галочку «ASR QC» (опційно)");
+        }
+        let Some(asr) = state.asr.clone() else {
+            return body_error(&state, StatusCode::SERVICE_UNAVAILABLE, "ASR QC не завантажено: вкажіть --asr-model-dir");
+        };
+        let (reference, wav) = {
+            let s = state.studio.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(line) = s.lines.iter().find(|l| l.id == form.id) else {
+                return body_error(&state, StatusCode::BAD_REQUEST, "немає репліки з таким id");
+            };
+            let Some(take) = line.active_take.clone() else {
+                return body_error(&state, StatusCode::BAD_REQUEST, "спершу синтезуйте тейк репліки");
+            };
+            let wav = state
+                .audio_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&take)
+                .map(|b| b.to_vec());
+            (line.text.clone(), wav)
+        };
+        let Some(wav) = wav else {
+            return body_error(&state, StatusCode::NOT_FOUND, "аудіо тейка не знайдено в кеші");
+        };
+        let res = tokio::task::spawn_blocking(move || -> Result<QcView> {
+            let mut reader = hound::WavReader::new(std::io::Cursor::new(&wav))?;
+            let spec = reader.spec();
+            if spec.channels != 1 || spec.sample_format != hound::SampleFormat::Int || spec.bits_per_sample != 16 {
+                bail!("ASR QC очікує mono PCM16 WAV");
+            }
+            let samples = reader
+                .samples::<i16>()
+                .map(|s| s.map(|v| v as f32 / 32768.0))
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            let out = asr.transcribe_samples(&samples, spec.sample_rate as i32);
+            Ok(QcView::new(
+                reference.clone(),
+                out.text.clone(),
+                lilstudio_asr::cer(&reference, &out.text),
+                lilstudio_asr::wer(&reference, &out.text),
+                out.audio_seconds,
+                out.rtf,
+            ))
+        })
+        .await;
+        match res {
+            Ok(Ok(qc)) => {
+                let mut view = body_view(&state, String::new());
+                view.status = format!("ASR QC: CER {:.3} · WER {:.3}", qc.cer, qc.wer);
+                view.qc_result = Some(qc.clone());
+                {
+                    let mut s = state.studio.lock().unwrap_or_else(|e| e.into_inner());
+                    s.qc_result = Some(qc);
+                }
+                view.into_response()
+            }
+            Ok(Err(e)) => {
+                error!(error = %e, "ASR QC failed");
+                body_error(&state, StatusCode::INTERNAL_SERVER_ERROR, &e.to_string())
+            }
+            Err(e) => body_error(&state, StatusCode::INTERNAL_SERVER_ERROR, &format!("задача ASR QC впала: {e}")),
+        }
+    }
+    #[cfg(not(feature = "sherpa"))]
+    {
+        let _ = form;
+        body_error(&state, StatusCode::SERVICE_UNAVAILABLE, "збірку завершено без feature `sherpa` — ASR QC недоступний")
     }
 }
 

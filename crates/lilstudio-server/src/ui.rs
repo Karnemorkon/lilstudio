@@ -94,7 +94,7 @@ pub struct SynthForm {
     pub style: String,
     #[serde(default = "one")]
     pub style_strength: f32,
-    #[serde(default = "one")]
+    #[serde(default = "default_speed")]
     pub speed: f32,
     #[serde(default)]
     pub pitch_shift: f32,
@@ -103,6 +103,7 @@ pub struct SynthForm {
 }
 
 fn one() -> f32 { 1.0 }
+fn default_speed() -> f32 { 0.9 }
 
 #[derive(Debug, Deserialize)]
 pub struct StressUserForm {

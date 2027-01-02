@@ -106,6 +106,9 @@ fn main() -> Result<()> {
                 max_body_bytes: 262144,
                 threads: cli.threads,
                 projects_dir: None,
+                asr_model_dir: None,
+                asr_model_name: "sherpa-onnx-gigaam-ukrainian-ctc-int8".into(),
+                asr_model_license: "MIT".into(),
             };
             let addr = spawn_embedded_server(server_args)?;
             tracing::info!(%addr, "embedded local server ready");
@@ -165,6 +168,9 @@ mod tests {
             max_body_bytes: 262144,
             threads: 2,
             projects_dir: None,
+            asr_model_dir: None,
+            asr_model_name: "sherpa-onnx-gigaam-ukrainian-ctc-int8".into(),
+            asr_model_license: "MIT".into(),
         };
         let addr = spawn_embedded_server(args).unwrap();
         let base = format!("http://{addr}");

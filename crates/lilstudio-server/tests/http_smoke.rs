@@ -435,3 +435,56 @@ fn studio_editor_smoke() {
     eprintln!("studio_editor_smoke OK (wav/mp3 export, 2 A/B takes, .speechproj roundtrip)");
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+/// Жива перевірка QC-панелі з реальним sherpa-onnx ASR (`--features sherpa`).
+#[cfg(feature = "sherpa")]
+#[test]
+fn studio_asr_qc_smoke() {
+    let Ok(models_dir) = std::env::var("LILSTUDIO_MODELS_DIR") else {
+        eprintln!("skip: LILSTUDIO_MODELS_DIR not set");
+        return;
+    };
+    let Ok(asr_dir) = std::env::var("LILSTUDIO_ASR_MODEL_DIR") else {
+        eprintln!("skip: LILSTUDIO_ASR_MODEL_DIR not set");
+        return;
+    };
+    let port = free_port();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lilstudio-server"));
+    cmd.arg("--http-addr").arg(format!("127.0.0.1:{port}"))
+        .arg("--models-dir").arg(&models_dir)
+        .arg("--asr-model-dir").arg(&asr_dir)
+        .arg("--threads").arg("2")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    if let Ok(trie) = std::env::var("LILSTUDIO_STRESS_TRIE") {
+        cmd.arg("--stress-trie").arg(trie);
+    }
+    let _guard = ServerGuard(cmd.spawn().expect("spawn lilstudio-server"));
+    let health = wait_health(port);
+    assert_eq!(health.status, 200);
+    let h: serde_json::Value = serde_json::from_slice(&health.body).unwrap();
+    assert_eq!(h["asr_model"], "sherpa-onnx-gigaam-ukrainian-ctc-int8");
+
+    let ct = "application/x-www-form-urlencoded";
+    let post = |path: &str, pairs: &[(&str, &str)]| {
+        let body = form_encode(pairs);
+        let resp = http_ct("POST", path, Some(&body), ct, port);
+        assert_eq!(resp.status, 200, "{path}: {}", String::from_utf8_lossy(&resp.body));
+        String::from_utf8_lossy(&resp.body).into_owned()
+    };
+    let page = String::from_utf8_lossy(&http("GET", "/ui/studio", None, port).body).into_owned();
+    assert!(page.contains("ASR QC: доступний, вимкнено"));
+
+    post("/ui/studio/import", &[("title", "QC"), ("text", "Замок на горі.")]);
+    post("/ui/studio/line/select", &[("id", "1")]);
+    post("/ui/studio/line/render", &[("id", "1")]);
+    // За замовчуванням ASR вимкнено — ручний запуск має бути відхилений.
+    let disabled = http_ct("POST", "/ui/studio/qc", Some(&form_encode(&[("id", "1")])), ct, port);
+    assert_eq!(disabled.status, 400);
+    let toggled = post("/ui/studio/qc-toggle", &[("enabled", "1")]);
+    assert!(toggled.contains("ASR QC увімкнено"));
+    let qc = post("/ui/studio/qc", &[("id", "1")]);
+    assert!(qc.contains("ASR QC · CER 0.000 · WER 0.000"), "{qc}");
+    assert!(qc.contains("розпізнано: замок на горі"), "{qc}");
+    eprintln!("studio_asr_qc_smoke OK (GigaAM CER/WER 0.000, opt-in toggle)");
+}

@@ -1395,6 +1395,7 @@ dependencies = [
  "clap",
  "futures-util",
  "hound",
+ "lilstudio-asr",
  "lilstudio-audio",
  "lilstudio-core",
  "lilstudio-export",

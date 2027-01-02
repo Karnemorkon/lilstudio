@@ -13,12 +13,14 @@
 - реалізовано веб-студію `Axum + Askama + htmx` з вбудованими ассетами (без Node/CDN): форма синтезу з вибором голосу/емоції/швидкості/тону, відтворення WAV та редактор `stress_user.txt`.
 - реалізовано ядро `.speechproj` і рендер глав (`lilstudio-core`) та експорт (`lilstudio-export`: M4B/MP3/OGG/FLAC + SRT/VTT/ASS), перевірені живим smoke з реальними ONNX-моделями.
 - розширено веб-студію до трипанельного редактора проєкту (`/ui/studio`): імпорт тексту й `.speechproj`, глави, ролі → голоси, репліки з A/B тейками та міксом емоцій, словник наголосів («у словник»), SSE-прогрес рендеру (`/ui/studio/events`), збірка глави (пауза 80 мс, пік 0.99), експорт WAV/MP3/OGG/FLAC/M4B, збереження `.speechproj` (`--projects-dir`) і блок атрибуції CC BY 4.0.
+- підключено Back-ASR до QC-панелі редактора (`POST /ui/studio/qc`, `--features sherpa --asr-model-dir ...`): розпізнавання тейка, CER/WER/RTF; живий smoke з GigaAM — CER/WER 0.000.
 
 - проведено Back-ASR PoC на `sherpa-onnx` (опційний `lilstudio-asr`, feature `sherpa`): українська модель `ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8` (MIT, 214 MB), 8/8 TTS→ASR кейсів з CER/WER 0.000, RTF 0.285, peak RSS ~268 MB; `TinyASR` не потрібен. Детально: [docs/asr-poc-report.md](docs/asr-poc-report.md).
 
 - реалізовано нативний desktop-клієнт `egui` (`crates/lilstudio-desktop`) із вбудованим локальним `lilstudio-server` на вільному порту `127.0.0.1:0` за замовчуванням; вибір голосу/емоції/швидкості, збереження WAV та `--remote-url`.
+- реалізовано Android proxy MVP (`android/`): системний `TextToSpeechService` (`onGetVoices`, 19 голосів, LRU-кеш, `onStop`) із чистим Java HTTP/WAV-клієнтом без Kotlin/React/WebKit/Python; інструкції й live-перевірка на хості — [android/README.md](android/README.md). APK не збирається в цьому середовищі (немає Android SDK/Gradle).
 
-Далі — Android (proxy MVP та ONNX Runtime Mobile), підключення ASR до QC-панелі веб-студії.
+Далі — офлайн Android через ONNX Runtime Mobile (потрібне середовище з Android SDK/Gradle); для порівняння ваг розглянути `mults/mova-asr-uk-citrinet512-int8` (36 MB, BSD-3-Clause).
 
 Архітектурні рішення та критерії приймання:
 - [plan-rozrobky-tts-v2.md](plan-rozrobky-tts-v2.md) — дорожня карта
@@ -56,7 +58,7 @@ curl -X POST http://127.0.0.1:8010/v1/audio/speech \
   --output out.wav
 ```
 
-Endpoints: `GET /` (синтез), `GET /ui/studio` (редактор проєкту), `/static/*`, `/ui/synthesize`, `/ui/audio/{id}`, `PUT /ui/stress-user`, `/ui/studio/{import,chapter,role,line/*,chapter/render,export,download/{id},save,events}`, `GET /healthz`, `GET /api/voices`, `GET /api/model`, `GET|PUT /api/stress-user`, `POST /v1/audio/speech` (поля `input`, `voice`, `speed`, `style`, `style_strength`, `response_format`). Docker: `docker compose -f deploy/docker-compose.yml up --build`.
+Endpoints: `GET /` (синтез), `GET /ui/studio` (редактор проєкту), `/static/*`, `/ui/synthesize`, `/ui/audio/{id}`, `PUT /ui/stress-user`, `/ui/studio/{import,chapter,role,line/*,chapter/render,export,download/{id},save,qc,events}`, `GET /healthz`, `GET /api/voices`, `GET /api/model`, `GET|PUT /api/stress-user`, `POST /v1/audio/speech` (поля `input`, `voice`, `speed`, `style`, `style_strength`, `response_format`). Docker: `docker compose -f deploy/docker-compose.yml up --build`.
 
 Нативний desktop-клієнт (окремий workspace через важкий GUI-стек `eframe`; без WebKit/Node/Python):
 
@@ -73,6 +75,9 @@ cargo run --release -- --remote-url http://127.0.0.1:8010
 LILSTUDIO_MODELS_DIR=/root/liltts-service/models \
 LILSTUDIO_STRESS_TRIE=/root/liltts-service/.venv/lib/python3.13/site-packages/ukrainian_word_stress/data/stress.trie \
 cargo test --workspace -- --test-threads=1
+# з ASR QC (feature sherpa):
+LILSTUDIO_ASR_MODEL_DIR=/tmp/lilstudio-asr-models/gigaam-uk-ctc-int8 \
+cargo test --workspace --features lilstudio-server/sherpa -- --test-threads=1
 ```
 
 Ліцензія коду форку: MIT (див. [LICENSE](LICENSE)). Походження й атрибуція всіх компонентів: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

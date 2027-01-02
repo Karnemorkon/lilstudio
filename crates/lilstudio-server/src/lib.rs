@@ -69,6 +69,18 @@ pub struct Args {
     /// Directory for saved `.speechproj` files (optional; editor works in-memory otherwise)
     #[arg(long, env = "LILSTUDIO_PROJECTS_DIR")]
     pub projects_dir: Option<PathBuf>,
+
+    /// Optional sherpa-onnx `nemo_ctc` model dir (`model.int8.onnx` + `tokens.txt`) for ASR QC
+    #[arg(long, env = "LILSTUDIO_ASR_MODEL_DIR")]
+    pub asr_model_dir: Option<PathBuf>,
+
+    /// ASR model name shown in QC report
+    #[arg(long, env = "LILSTUDIO_ASR_MODEL_NAME", default_value = "sherpa-onnx-gigaam-ukrainian-ctc-int8")]
+    pub asr_model_name: String,
+
+    /// ASR model license shown in QC report
+    #[arg(long, env = "LILSTUDIO_ASR_MODEL_LICENSE", default_value = "MIT")]
+    pub asr_model_license: String,
 }
 
 #[derive(Clone)]
@@ -80,6 +92,8 @@ pub struct AppState {
     pub(crate) audio_cache: Arc<Mutex<ui::AudioCache>>,
     pub(crate) projects_dir: Option<PathBuf>,
     pub(crate) studio: Arc<Mutex<studio::Studio>>,
+    #[cfg(feature = "sherpa")]
+    pub(crate) asr: Option<Arc<studio::AsrEngine>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -103,7 +117,7 @@ fn default_format() -> String {
     "wav".into()
 }
 fn default_speed() -> f32 {
-    1.0
+    0.9
 }
 fn default_style_strength() -> f32 {
     1.0
@@ -116,6 +130,7 @@ struct HealthOut {
     voices: usize,
     sample_rate: u32,
     model: ModelInfo,
+    asr_model: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -126,6 +141,8 @@ pub(crate) struct ModelInfo {
     pub(crate) stressor: bool,
     pub(crate) trie: bool,
     pub(crate) stress_user: Option<String>,
+    /// Завантажена модель Back-ASR для QC (якщо увімкнено feature `sherpa`).
+    pub(crate) asr_model: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -174,6 +191,28 @@ pub fn build_state(args: &Args) -> Result<AppState> {
     let default_voice = voices.first().cloned().unwrap_or_else(|| "Siren".into());
     info!(voices = voices.len(), sample_rate, default_voice = %default_voice, "pipeline ready");
 
+    #[cfg(feature = "sherpa")]
+    let (asr, asr_model) = match &args.asr_model_dir {
+        Some(dir) => match studio::AsrEngine::open_nemo_ctc(
+            dir,
+            &args.asr_model_name,
+            &args.asr_model_license,
+            args.threads as i32,
+        ) {
+            Ok(engine) => {
+                info!(dir = %dir.display(), name = %args.asr_model_name, "ASR QC engine ready");
+                (Some(Arc::new(engine)), Some(args.asr_model_name.clone()))
+            }
+            Err(e) => {
+                warn!(dir = %dir.display(), error = %e, "failed to load ASR QC engine; QC disabled");
+                (None, None)
+            }
+        },
+        None => (None, None),
+    };
+    #[cfg(not(feature = "sherpa"))]
+    let asr_model: Option<String> = None;
+
     let model_info = ModelInfo {
         tts_dir: resolved.tts_dir.display().to_string(),
         sample_rate,
@@ -181,6 +220,7 @@ pub fn build_state(args: &Args) -> Result<AppState> {
         stressor: resolved.stressor_dir.is_some(),
         trie: resolved.stress_trie.is_some(),
         stress_user: args.stress_user.as_ref().map(|p| p.display().to_string()),
+        asr_model: asr_model.clone(),
     };
 
     Ok(AppState {
@@ -191,6 +231,8 @@ pub fn build_state(args: &Args) -> Result<AppState> {
         audio_cache: Arc::new(Mutex::new(ui::AudioCache::new(64))),
         projects_dir: args.projects_dir.clone(),
         studio: Arc::new(Mutex::new(studio::Studio::new(&default_voice))),
+        #[cfg(feature = "sherpa")]
+        asr,
     })
 }
 
@@ -214,6 +256,8 @@ pub fn app_router(state: AppState, max_body_bytes: usize) -> Router {
         .route("/ui/studio/export", post(studio::studio_export))
         .route("/ui/studio/download/{id}", get(studio::studio_download))
         .route("/ui/studio/save", post(studio::studio_save))
+        .route("/ui/studio/qc-toggle", post(studio::studio_qc_toggle))
+        .route("/ui/studio/qc", post(studio::studio_qc))
         .route("/ui/studio/events", get(studio::studio_events))
         .route("/healthz", get(healthz))
         .route("/api/voices", get(list_voices))
@@ -255,7 +299,8 @@ async fn healthz(State(state): State<AppState>) -> Json<HealthOut> {
         engine: "lilstudio-onnx",
         voices,
         sample_rate,
-        model: state.model,
+        model: state.model.clone(),
+        asr_model: state.model.asr_model.clone(),
     })
 }
 
