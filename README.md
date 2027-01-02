@@ -17,6 +17,7 @@
 
 - проведено Back-ASR PoC на `sherpa-onnx` (опційний `lilstudio-asr`, feature `sherpa`): українська модель `ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8` (MIT, 214 MB), 8/8 TTS→ASR кейсів з CER/WER 0.000, RTF 0.285, peak RSS ~268 MB; `TinyASR` не потрібен. Детально: [docs/asr-poc-report.md](docs/asr-poc-report.md).
 
+- перевірено паритет із Python-еталоном `liltts-service` / HF Space: 90/90 текстових кейсів (`python_reference_parity`, golden-фікстура без Python у рантаймі) і 9/9 аудіо-кейсів семпл-до-семпла (різниця лише 80 мс кінцевої тиші). Звіт: [docs/python-parity-report.md](docs/python-parity-report.md).
 - реалізовано нативний desktop-клієнт `egui` (`crates/lilstudio-desktop`) із вбудованим локальним `lilstudio-server` на вільному порту `127.0.0.1:0` за замовчуванням; вибір голосу/емоції/швидкості, збереження WAV та `--remote-url`.
 - реалізовано Android proxy MVP (`android/`): системний `TextToSpeechService` (`onGetVoices`, 19 голосів, LRU-кеш, `onStop`) із чистим Java HTTP/WAV-клієнтом без Kotlin/React/WebKit/Python; інструкції й live-перевірка на хості — [android/README.md](android/README.md). APK не збирається в цьому середовищі (немає Android SDK/Gradle).
 

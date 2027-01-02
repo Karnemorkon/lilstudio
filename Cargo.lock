@@ -1380,6 +1380,7 @@ dependencies = [
  "lilstudio-normalizer",
  "lilstudio-stress",
  "lilstudio-text",
+ "serde",
  "serde_json",
  "tracing",
 ]
