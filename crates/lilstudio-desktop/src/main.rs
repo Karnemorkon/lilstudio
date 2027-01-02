@@ -32,8 +32,8 @@ struct Cli {
     /// Path to stress_user.txt
     #[arg(long, env = "LILSTUDIO_STRESS_USER")]
     stress_user: Option<std::path::PathBuf>,
-    /// ONNX intra-op threads
-    #[arg(long, env = "LILSTUDIO_THREADS", default_value_t = 4)]
+    /// ONNX intra-op threads (за замовчуванням ~80% логічних ядер)
+    #[arg(long, env = "LILSTUDIO_THREADS", default_value_t = lilstudio_server::default_threads())]
     threads: i16,
     /// Підключитися до вже запущеного сервера замість вбудованого
     #[arg(long, env = "LILSTUDIO_REMOTE_URL")]

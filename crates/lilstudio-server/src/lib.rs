@@ -23,6 +23,16 @@ use serde::{Deserialize, Serialize};
 use tower_http::cors::{Any, CorsLayer};
 use tracing::{error, info, warn};
 
+/// Кількість ONNX intra-op потоків за замовчуванням: ~80% логічних ядер
+/// (з урахуванням CPU-квоти/affinity), мінімум 1. Перевизначається `--threads` / `LILSTUDIO_THREADS`.
+pub fn default_threads() -> i16 {
+    let cpus = std::thread::available_parallelism()
+        .map(|v| v.get())
+        .unwrap_or(4);
+    let target = (cpus * 4 + 2) / 5; // round(0.8 * cpus)
+    target.clamp(1, i16::MAX as usize) as i16
+}
+
 #[derive(Parser, Debug, Clone)]
 #[command(name = "lilstudio-server", version, about = "Minimal LilStudio TTS server")]
 pub struct Args {
@@ -62,8 +72,8 @@ pub struct Args {
     #[arg(long, env = "LILSTUDIO_MAX_BODY_BYTES", default_value_t = 262144)]
     pub max_body_bytes: usize,
 
-    /// ONNX intra-op threads
-    #[arg(long, env = "LILSTUDIO_THREADS", default_value_t = 4)]
+    /// ONNX intra-op threads (за замовчуванням ~80% логічних ядер)
+    #[arg(long, env = "LILSTUDIO_THREADS", default_value_t = default_threads())]
     pub threads: i16,
 
     /// Directory for saved `.speechproj` files (optional; editor works in-memory otherwise)
@@ -170,6 +180,7 @@ pub fn build_state(args: &Args) -> Result<AppState> {
     );
 
     info!("loading models...");
+    info!(threads = args.threads, "ONNX intra-op threads");
     let mut pipeline = Pipeline::open(
         &resolved.tts_dir,
         resolved.normalizer_dir.as_ref(),
@@ -556,4 +567,17 @@ fn find_system_stress_trie() -> Option<PathBuf> {
         if p.is_file() { return Some(p); }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_threads_is_about_80_percent_of_cpus() {
+        let cpus = std::thread::available_parallelism().unwrap().get() as f64;
+        let t = default_threads() as f64;
+        assert!(t >= 1.0);
+        assert!((t - cpus * 0.8).abs() <= 1.0, "threads={t} cpus={cpus}");
+    }
 }

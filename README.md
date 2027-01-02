@@ -59,6 +59,9 @@ curl -X POST http://127.0.0.1:8010/v1/audio/speech \
   --output out.wav
 ```
 
+ONNX intra-op потоків за замовчуванням ~80% логічних ядер (`--threads` / `LILSTUDIO_THREADS`
+перевизначає, наприклад `LILSTUDIO_THREADS=4`). Те саме використовується в desktop та ASR QC.
+
 Endpoints: `GET /` (синтез), `GET /ui/studio` (редактор проєкту), `/static/*`, `/ui/synthesize`, `/ui/audio/{id}`, `PUT /ui/stress-user`, `/ui/studio/{import,chapter,role,line/*,chapter/render,export,download/{id},save,qc,events}`, `GET /healthz`, `GET /api/voices`, `GET /api/model`, `GET|PUT /api/stress-user`, `POST /v1/audio/speech` (поля `input`, `voice`, `speed`, `style`, `style_strength`, `response_format`). Docker: `docker compose -f deploy/docker-compose.yml up --build`.
 
 Нативний desktop-клієнт (окремий workspace через важкий GUI-стек `eframe`; без WebKit/Node/Python):

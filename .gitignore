@@ -17,3 +17,4 @@
 
 # Local-only technical specification (not published)
 /tz-rust-tts-service-*.md
+/crates/lilstudio-desktop/target
